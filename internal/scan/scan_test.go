@@ -114,8 +114,8 @@ func TestFixture(t *testing.T) {
 	if res.Module != "example.com/fixture" {
 		t.Errorf("Module = %q, want example.com/fixture", res.Module)
 	}
-	if res.Packages != 7 {
-		t.Errorf("Packages = %d, want 7", res.Packages)
+	if res.Packages != 8 {
+		t.Errorf("Packages = %d, want 8", res.Packages)
 	}
 
 	find := func(file string, line int, rule string) *finding.Finding {

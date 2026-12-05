@@ -435,6 +435,37 @@ func buildTable() []Rule {
 		add(r)
 	}
 
+	// ---- DNSSEC (github.com/miekg/dns) ---------------------------------------------------
+	// Every DNSSEC algorithm in use today is RSA, ECDSA or EdDSA, so signing,
+	// verification and keys are quantum-vulnerable whichever the zone picked.
+	const dns = "github.com/miekg/dns"
+	const fixDNSSEC = "No post-quantum DNSSEC algorithm is standardized yet. Automate key and algorithm rollovers now so zones can switch when one is, and keep resolvers able to validate new algorithms."
+	add(
+		Rule{ID: "PQ-DNSSEC-SIGN", Symbols: syms(dns, "RRSIG.Sign", "SIG.Sign"), Algorithm: "DNSSEC", Variant: "RRSIG",
+			Primitive: finding.Signature, Functions: fns(finding.Sign), Risk: qv, Severity: finding.Medium, NIST: tSig,
+			Fix: fixDNSSEC, Message: "DNSSEC signing with a quantum-vulnerable algorithm (RSA, ECDSA or EdDSA)."},
+		Rule{ID: "PQ-DNSSEC-VERIFY", Symbols: syms(dns, "RRSIG.Verify", "SIG.Verify"), Algorithm: "DNSSEC", Variant: "RRSIG",
+			Primitive: finding.Signature, Functions: fns(finding.Verify), Risk: qv, Severity: finding.Medium, NIST: tSig,
+			Fix: fixDNSSEC, Message: "DNSSEC validation of quantum-vulnerable signatures (RSA, ECDSA or EdDSA)."},
+		Rule{ID: "PQ-DNSSEC-KEY", Symbols: syms(dns, "DNSKEY.Generate", "DNSKEY.NewPrivateKey", "DNSKEY.ReadPrivateKey"),
+			Algorithm: "DNSSEC", Variant: "DNSKEY", Primitive: finding.Signature, Functions: fns(finding.KeyGen),
+			Risk: qv, Severity: finding.Medium, NIST: tSig, Fix: fixDNSSEC,
+			Message: "DNSSEC key generation or loading for a quantum-vulnerable algorithm."},
+	)
+	dnsAlg := Rule{ID: "PQ-DNSSEC-ALG", Primitive: finding.Signature, Functions: fns(finding.Sign, finding.Verify),
+		Risk: qv, Severity: finding.Medium, NIST: tSig, Fix: fixDNSSEC, Message: "Quantum-vulnerable DNSSEC algorithm."}
+	for _, a := range []struct{ sym, alg, variant string }{
+		{"RSAMD5", "RSA", "RSAMD5"}, {"RSASHA1", "RSA", "RSASHA1"}, {"RSASHA1NSEC3SHA1", "RSA", "RSASHA1-NSEC3-SHA1"},
+		{"RSASHA256", "RSA", "RSASHA256"}, {"RSASHA512", "RSA", "RSASHA512"},
+		{"DSA", "DSA", "DSA"}, {"DSANSEC3SHA1", "DSA", "DSA-NSEC3-SHA1"},
+		{"ECDSAP256SHA256", "ECDSA", "ECDSAP256SHA256"}, {"ECDSAP384SHA384", "ECDSA", "ECDSAP384SHA384"},
+		{"ED25519", "EdDSA", "ED25519"}, {"ED448", "EdDSA", "ED448"},
+	} {
+		r := dnsAlg
+		r.Algorithm, r.Variant, r.Symbols = a.alg, a.variant, []string{dns + "." + a.sym}
+		add(r)
+	}
+
 	// ---- Weak classical primitives (NIST IR 8547 §4.1.3) ---------------------------------
 	hash := Rule{ID: "PQ-WEAK-HASH", Primitive: finding.Hash, Functions: fns(finding.Digest),
 		Risk: weak, Severity: finding.Medium, NIST: tWeak, Fix: fixHash}
