@@ -174,7 +174,7 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 	for _, fs := range fx.want {
 		for _, f := range fs {
 			if !fx.done[f] {
-				fx.skip(f, "no rewritable expression at this position")
+				fx.skip(f, unlocated(f.RuleID))
 			}
 		}
 	}
@@ -185,6 +185,17 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 	sort.Slice(fx.res.Skipped, func(i, j int) bool { return lessPos(fx.res.Skipped[i].Pos, fx.res.Skipped[j].Pos) })
 	sort.Slice(fx.res.Files, func(i, j int) bool { return fx.res.Files[i].Path < fx.res.Files[j].Path })
 	return fx.res, nil
+}
+
+// unlocated explains a finding fix found no rewritable expression for.
+func unlocated(rule string) string {
+	switch rule {
+	case "PQ-TLS-RSA-KEX":
+		return "the suite is not in a tls.Config CipherSuites list (a lookup table or a constant elsewhere); remove it by hand if nothing should select it"
+	case "PQ-TLS-CURVES", "PQ-TLS-MAXVERSION":
+		return "the value is not set in a tls.Config literal or field assignment; change it where it is built"
+	}
+	return "no rewritable expression at this position"
 }
 
 // claim returns the unhandled finding of rule at pos, if any.

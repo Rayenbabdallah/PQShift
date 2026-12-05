@@ -38,3 +38,8 @@ func Mixed() *tls.Config {
 func SealKEM() hpke.KEM {
 	return hpke.DHKEM(ecdh.P256())
 }
+
+// suiteNames maps configuration names to suites; fix leaves lookup tables alone.
+var suiteNames = map[string]uint16{
+	"TLS_RSA_WITH_AES_128_GCM_SHA256": tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
+}

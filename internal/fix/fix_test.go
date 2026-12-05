@@ -143,7 +143,12 @@ func TestFixtureSafeOnly(t *testing.T) {
 func TestEdgeCases(t *testing.T) {
 	dir := copyModule(t, "fixmod")
 	res := fixDir(t, dir, "all")
-	if len(res.Changes) != 8 || len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0].Reason, "P-521") {
+	reasons := map[string]string{}
+	for _, s := range res.Skipped {
+		reasons[s.RuleID] = s.Reason
+	}
+	if len(res.Changes) != 8 || len(res.Skipped) != 2 || !strings.Contains(reasons["PQ-HPKE-DHKEM"], "P-521") ||
+		!strings.Contains(reasons["PQ-TLS-RSA-KEX"], "lookup table") {
 		t.Errorf("changes %d skipped %+v", len(res.Changes), res.Skipped)
 	}
 	src := read(t, dir, "edge/edge.go")
@@ -166,7 +171,10 @@ func TestEdgeCases(t *testing.T) {
 		t.Error("p521.go was rewritten")
 	}
 	after := rescan(t, dir)
-	gone(t, after, "PQ-TLS-CURVES", "PQ-TLS-MAXVERSION", "PQ-TLS-RSA-KEX")
+	gone(t, after, "PQ-TLS-CURVES", "PQ-TLS-MAXVERSION")
+	if rk := after["PQ-TLS-RSA-KEX"]; len(rk) != 1 || rk[0].Line != 42 {
+		t.Errorf("PQ-TLS-RSA-KEX after = %v, want only the lookup table", rk)
+	}
 	if hp := after["PQ-HPKE-DHKEM"]; len(hp) != 1 || hp[0].File != "edge/p521.go" {
 		t.Errorf("PQ-HPKE-DHKEM after = %v, want only p521.go", hp)
 	}
