@@ -207,7 +207,7 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 func unlocated(rule string) string {
 	switch rule {
 	case "PQ-TLS-RSA-KEX":
-		return "the suite is not in a tls.Config CipherSuites list (a lookup table or a constant elsewhere); remove it by hand if nothing should select it"
+		return "the suite is not in a tls.Config CipherSuites list (a lookup table, or a list built elsewhere and copied in); remove it by hand if nothing should select it"
 	case "PQ-TLS-CURVES", "PQ-TLS-MAXVERSION":
 		return "the value is not set in a tls.Config literal or field assignment; change it where it is built"
 	}
