@@ -363,7 +363,7 @@ type-checks the code.
 ## Evaluation
 
 pqshift was run on 16 open-source Go projects, including caddy, coredns, boulder, lego, smallstep,
-nats-server, syncthing, age and pion/dtls (1252 packages). Each command takes 0.4–4.3 s per project with
+nats-server, syncthing, age and pion/dtls (1252 packages). Each command takes 0.4–4.5 s per project with
 a warm build cache. `impact` reports 6 size assumptions, all real. Four are in pion/dtls, whose DTLS 1.2
 ECDHE key exchange puts the key share behind a one-byte length, too small for an ML-KEM-768 share.
 Triage of the first pass led to fixes for one class of false impacts, three severity errors and a missed

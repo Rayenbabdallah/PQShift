@@ -17,38 +17,36 @@ No project code was executed: pqshift only loads and type-checks code, and the `
 
 | Project | Commit | Pkgs | Findings | High | Med | Low | Info | Impacts | Plan items | Fix hunks | scan s |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| FiloSottile/age | `27282b6` | 19 | 52 | 17 | 3 | 29 | 3 | 0 | 7 | 0 | 0.9 |
+| FiloSottile/age | `27282b6` | 19 | 52 | 17 | 3 | 29 | 3 | 0 | 7 | 0 | 1.1 |
 | FiloSottile/mkcert | `1c1dc4e` | 1 | 13 | 0 | 8 | 5 | 0 | 0 | 2 | 0 | 0.4 |
-| WireGuard/wireguard-go | `b3bc704` | 12 | 2 | 2 | 0 | 0 | 0 | 0 | 1 | 0 | 0.6 |
-| caddyserver/caddy | `23ef0d1` | 51 | 20 | 2 | 6 | 12 | 0 | 0 | 6 | 0 | 1.3 |
-| cloudflare/cfssl | `e67926c` | 95 | 322 | 1 | 198 | 96 | 27 | 2 | 27 | 0 | 1.0 |
-| coredns/coredns | `2f8e9a1` | 108 | 16 | 0 | 6 | 10 | 0 | 0 | 3 | 0 | 1.4 |
+| WireGuard/wireguard-go | `b3bc704` | 12 | 2 | 2 | 0 | 0 | 0 | 0 | 1 | 0 | 0.5 |
+| caddyserver/caddy | `23ef0d1` | 51 | 20 | 2 | 6 | 12 | 0 | 0 | 6 | 0 | 1.4 |
+| cloudflare/cfssl | `e67926c` | 95 | 325 | 1 | 198 | 99 | 27 | 2 | 27 | 0 | 1.0 |
+| coredns/coredns | `2f8e9a1` | 108 | 16 | 0 | 6 | 10 | 0 | 0 | 3 | 0 | 1.6 |
 | gliderlabs/ssh | `909fa95` | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0.4 |
-| go-acme/lego | `7133f73` | 512 | 69 | 0 | 29 | 21 | 19 | 0 | 14 | 0 | 3.3 |
-| golang-jwt/jwt | `fbcecfe` | 4 | 92 | 0 | 29 | 52 | 11 | 0 | 4 | 1 | 0.6 |
-| letsencrypt/boulder | `b639533` | 165 | 236 | 7 | 99 | 68 | 62 | 0 | 22 | 0 | 1.6 |
-| miekg/dns | `5cb3c6e` | 2 | 41 | 0 | 23 | 18 | 0 | 0 | 2 | 0 | 0.5 |
+| go-acme/lego | `7133f73` | 512 | 74 | 0 | 34 | 21 | 19 | 0 | 14 | 0 | 3.6 |
+| golang-jwt/jwt | `fbcecfe` | 4 | 94 | 0 | 29 | 54 | 11 | 0 | 4 | 1 | 0.6 |
+| letsencrypt/boulder | `b639533` | 165 | 247 | 7 | 109 | 69 | 62 | 0 | 23 | 0 | 1.6 |
+| miekg/dns | `5cb3c6e` | 2 | 42 | 0 | 23 | 19 | 0 | 0 | 2 | 0 | 0.5 |
 | nats-io/nats-server | `e3ade0a` | 21 | 4 | 0 | 2 | 2 | 0 | 0 | 3 | 0 | 1.0 |
-| pion/dtls | `aaa6c7c` | 53 | 112 | 13 | 41 | 43 | 15 | 4 | 11 | 0 | 0.7 |
-| smallstep/certificates | `0626075` | 64 | 102 | 7 | 48 | 46 | 1 | 0 | 18 | 0 | 1.1 |
-| smallstep/crypto | `b25aac1` | 53 | 285 | 12 | 128 | 123 | 22 | 0 | 26 | 0 | 0.9 |
+| pion/dtls | `aaa6c7c` | 53 | 120 | 13 | 41 | 51 | 15 | 4 | 11 | 0 | 0.8 |
+| smallstep/certificates | `0626075` | 64 | 103 | 7 | 48 | 47 | 1 | 0 | 18 | 0 | 1.2 |
+| smallstep/crypto | `b25aac1` | 53 | 383 | 12 | 213 | 125 | 33 | 0 | 26 | 0 | 1.0 |
 | syncthing/syncthing | `76540b6` | 91 | 41 | 8 | 20 | 13 | 0 | 0 | 5 | 0 | 1.3 |
-| **Total** | | 1252 | 1408 | 69 | 641 | 538 | 160 | 6 | 152 | 1 | |
+| **Total** | | 1252 | 1537 | 69 | 741 | 556 | 171 | 6 | 153 | 1 | |
 
 Findings include low-severity inventory (key types in signatures, size constants) and info-level
 post-quantum use (ML-KEM, ML-DSA). Impacts are size assumptions that the default targets (ML-KEM-768,
 ML-DSA-65) break. `scan s` is wall time with a warm build cache. The first run on a cold cache took up
 to 113 s (syncthing), and almost all of that was the build cache filling.
 
-**Run time.** Every command finished in 0.4–4.3 s per project with a warm cache. The largest project,
-go-acme/lego (512 packages), took 3.3 s for `scan` and 4.3 s for `impact`.
+**Run time.** Every command finished in 0.4–4.5 s per project with a warm cache. The largest project,
+go-acme/lego (512 packages), took 3.6 s for `scan` and 4.4 s for `impact`.
 
-**Readiness.** Across the 16 projects, `plan` counted 863 crypto sites (calls and values, not types).
-Of these, 85 (10%) are already post-quantum or hybrid, mostly ML-DSA in boulder, cfssl, lego and
-smallstep/crypto.
-576 are quantum-vulnerable, 104 classically weak, and 98 use an algorithm chosen at runtime (generic key
-parsing). The 152 plan items split S 64, M 34,
-L 28, XL 26.
+**Readiness.** Across the 16 projects, `plan` counted 992 crypto sites (calls and values, not types).
+Of these, 96 (10%) are already post-quantum or hybrid, mostly ML-DSA in boulder, cfssl, lego and
+smallstep/crypto. 676 are quantum-vulnerable, 104 classically weak, and 116 use an algorithm chosen at
+runtime (generic key parsing, `crypto.Signer`). The 153 plan items split S 64, M 32, L 28, XL 29.
 
 ## Impacts
 
@@ -98,6 +96,27 @@ Some findings are correct but noisy:
   PRFs are flagged as written. Whether to keep them is a protocol decision; `//pqshift:ignore` with a
   reason records it.
 
+## Library and KMS rules
+
+The JOSE (go-jose, jwx), `crypto.Signer` and cloud KMS rules were added after the first review, to
+cover code where the key or the algorithm lives in a library or a key service. On the corpus 139
+findings carry the new rule IDs. 10 of them share a line and an algorithm with an existing finding and
+merged with it, so the total grew by 129. All 139 were checked:
+
+- **JOSE (15, medium):** ACME request signing in lego and boulder (`RS256`, `ES256`), and boulder's
+  table of accepted JWS algorithms.
+- **`crypto.Signer`/`crypto.Decrypter` (18, low):** signing in TLS and DTLS handshakes (cfssl's TLS
+  fork, pion/dtls), golang-jwt's EdDSA and ML-DSA methods, miekg/dns, and smallstep's KMS signer
+  wrapper. The algorithm is the key's, so these are reported for classification.
+- **KMS key specs and algorithms (106):** smallstep/crypto maps its key types to AWS KMS, Cloud KMS and
+  Azure Key Vault specs. 95 classical entries are medium, and 11 ML-DSA, ML-KEM and X-Wing entries
+  are info. These are mapping tables, so each is real inventory, but they add volume.
+
+smallstep calls the KMS clients through its own interfaces, which it mocks in tests. The client-method
+rules (`PQ-KMS-KEY`) match calls on the SDK types, so they did not fire there; the key-spec constants
+still identify the algorithms. The rules were written from the SDKs' sources (AWS SDK for Go v2 KMS
+v1.63, Cloud KMS v1.37, azkeys v1.6, go-jose v4.1) and are tested on stubs in `testdata/libs`.
+
 ## fix
 
 `fix -include all` found one rewrite in the corpus: `godebug tlsmlkem=1` in golang-jwt's go.mod. That
@@ -116,9 +135,10 @@ fixture modules, which must then type-check, rescan clean and stay unchanged on 
 
 ## Limits of this evaluation
 
-- **Precision is checked; recall is not.** The corpus has no ground truth for missed crypto. Interface
-  dispatch (`crypto.Signer`), reflection and crypto libraries without rules are known blind spots,
-  and impact results are a lower bound.
+- **Precision is checked; recall is not.** The corpus has no ground truth for missed crypto. Known
+  blind spots are a project's own interfaces around crypto or KMS clients (`crypto.Signer` and
+  `crypto.Decrypter` themselves are covered), reflection, and crypto libraries without rules. Impact
+  results are a lower bound.
 - **Effort sizes are not calibrated.** Points come from stated weights (a call site 2, a wire format 8),
   not from measured migration time. Use them to rank work, not to estimate it.
 - **Coverage gaps.** Packages that do not type-check under `GOOS=linux CGO_ENABLED=0` (boulder's PKCS#11
