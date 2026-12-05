@@ -99,7 +99,7 @@ func TestImpactFixture(t *testing.T) {
 	check(t, pl, []want{
 		{"2.1", "safe", EffortS, 2, 0, "ECDH"},
 		{"2.2", "kex", EffortXL, 6, 5, "ECDH and RSA key establishment"},
-		{"3.1", "safe", EffortM, 4, 0, "EdDSA"},
+		{"3.1", "safe", EffortM, 6, 0, "EdDSA"},
 		{"3.2", "auth", EffortXL, 17, 10, "EdDSA"},
 	})
 	if len(pl.Orphans) != 0 {

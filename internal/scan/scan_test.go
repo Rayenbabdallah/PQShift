@@ -190,3 +190,16 @@ func TestOldGoDirective(t *testing.T) {
 		}
 	}
 }
+
+// TestSuppressed: a //pqshift:ignore line moves the finding to Suppressed.
+func TestSuppressed(t *testing.T) {
+	res := scanFixture(t, "../../testdata/fixture")
+	if len(res.Suppressed) != 1 {
+		t.Fatalf("Suppressed = %+v, want one finding", res.Suppressed)
+	}
+	s := res.Suppressed[0]
+	if s.RuleID != "PQ-WEAK-HASH" || s.Pos.File != "legacy/legacy.go" || s.Pos.Line != 35 ||
+		s.Justification != "HTTP cache key, not a security boundary" {
+		t.Errorf("suppressed = %+v", s)
+	}
+}

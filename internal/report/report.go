@@ -19,6 +19,7 @@ type Report struct {
 	Packages    int
 	Files       int
 	Findings    []finding.Finding
+	Suppressed  []finding.Finding // silenced by //pqshift:ignore
 }
 
 // Filter returns the findings at or above min.
@@ -86,6 +87,9 @@ func Text(w io.Writer, r *Report, min finding.Severity) error {
 	if hidden > 0 {
 		p.printf("%d lower-severity findings hidden (quantum-safe usage and inventory); use -min-severity info to show them.\n", hidden)
 	}
+	if n := len(r.Suppressed); n > 0 {
+		p.printf("%d finding%s suppressed by //pqshift:ignore (listed in JSON and SARIF output).\n", n, plural(n))
+	}
 	return p.err
 }
 
@@ -140,13 +144,14 @@ func (p *printer) printf(format string, args ...any) {
 // JSON writes the findings at or above min as a JSON document.
 func JSON(w io.Writer, r *Report, min finding.Severity) error {
 	doc := struct {
-		Tool     string            `json:"tool"`
-		Version  string            `json:"version"`
-		Module   string            `json:"module,omitempty"`
-		Packages int               `json:"packages"`
-		Files    int               `json:"files"`
-		Findings []finding.Finding `json:"findings"`
-	}{"pqshift", r.ToolVersion, r.Module, r.Packages, r.Files, Filter(r.Findings, min)}
+		Tool       string            `json:"tool"`
+		Version    string            `json:"version"`
+		Module     string            `json:"module,omitempty"`
+		Packages   int               `json:"packages"`
+		Files      int               `json:"files"`
+		Findings   []finding.Finding `json:"findings"`
+		Suppressed []finding.Finding `json:"suppressed,omitempty"`
+	}{"pqshift", r.ToolVersion, r.Module, r.Packages, r.Files, Filter(r.Findings, min), r.Suppressed}
 	if doc.Findings == nil {
 		doc.Findings = []finding.Finding{}
 	}

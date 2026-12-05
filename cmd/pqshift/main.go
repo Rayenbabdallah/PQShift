@@ -155,7 +155,7 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	}
 
 	rep := &report.Report{ToolVersion: version, Module: res.Module, Root: res.Root,
-		Packages: res.Packages, Files: res.Files, Findings: res.Findings}
+		Packages: res.Packages, Files: res.Files, Findings: res.Findings, Suppressed: res.Suppressed}
 	switch *format {
 	case "text":
 		err = report.Text(w, rep, min)

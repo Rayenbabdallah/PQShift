@@ -51,6 +51,9 @@ func ImpactText(w io.Writer, r *ImpactReport) error {
 	} else {
 		p.printf("%d impacts at %d sinks.\n", len(r.Result.Impacts), len(sinks))
 	}
+	if n := len(r.Result.Suppressed); n > 0 {
+		p.printf("%d impact%s suppressed by //pqshift:ignore.\n", n, plural(n))
+	}
 	p.printf("Traced %d crypto call sites. Interface calls and reflection are not followed, so this is a lower bound.\n",
 		r.Result.Sources)
 	return p.err
@@ -99,12 +102,13 @@ func pathLine(ps []finding.Position) string {
 func ImpactJSON(w io.Writer, r *ImpactReport) error {
 	t := r.Result.Targets
 	doc := struct {
-		Tool    string          `json:"tool"`
-		Version string          `json:"version"`
-		Module  string          `json:"module,omitempty"`
-		Targets map[string]any  `json:"targets"`
-		Sources int             `json:"sources"`
-		Impacts []impact.Impact `json:"impacts"`
+		Tool       string          `json:"tool"`
+		Version    string          `json:"version"`
+		Module     string          `json:"module,omitempty"`
+		Targets    map[string]any  `json:"targets"`
+		Sources    int             `json:"sources"`
+		Impacts    []impact.Impact `json:"impacts"`
+		Suppressed []impact.Impact `json:"suppressed,omitempty"`
 	}{
 		Tool: "pqshift", Version: r.ToolVersion, Module: r.Module,
 		Targets: map[string]any{
@@ -112,8 +116,9 @@ func ImpactJSON(w io.Writer, r *ImpactReport) error {
 			"kem": map[string]any{"name": t.KEM.Name, "encapsulationKey": t.KEM.EncapsulationKey,
 				"ciphertext": t.KEM.Ciphertext},
 		},
-		Sources: r.Result.Sources,
-		Impacts: r.Result.Impacts,
+		Sources:    r.Result.Sources,
+		Impacts:    r.Result.Impacts,
+		Suppressed: r.Result.Suppressed,
 	}
 	if doc.Impacts == nil {
 		doc.Impacts = []impact.Impact{}

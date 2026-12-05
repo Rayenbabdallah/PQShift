@@ -18,6 +18,7 @@ package impact
 import (
 	"fmt"
 	"go/token"
+	"path/filepath"
 	"sort"
 
 	"golang.org/x/tools/go/ssa"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/pqshift/pqshift/internal/finding"
 	"github.com/pqshift/pqshift/internal/load"
+	"github.com/pqshift/pqshift/internal/suppress"
 )
 
 // Impact is one place where a quantum-vulnerable value meets a size assumption
@@ -50,13 +52,16 @@ type Impact struct {
 	HardCoded  bool               `json:"hardCodesClassicalSize"` // Limit equals a classical size of the asset
 	Path       []finding.Position `json:"path,omitempty"`
 	Fix        string             `json:"fix"`
+	// Justification is set on impacts suppressed by //pqshift:ignore.
+	Justification string `json:"justification,omitempty"`
 }
 
 // Result is the outcome of an impact analysis.
 type Result struct {
-	Targets Targets
-	Sources int // crypto call sites whose results were traced
-	Impacts []Impact
+	Targets    Targets
+	Sources    int // crypto call sites whose results were traced
+	Impacts    []Impact
+	Suppressed []Impact // silenced by //pqshift:ignore on the sink or source line
 }
 
 type sinkKind int
@@ -150,11 +155,35 @@ func Analyze(p *load.Program, t Targets) *Result {
 	e.run()
 
 	res := &Result{Targets: t, Sources: e.nsources}
+	sup := suppress.NewCache()
 	for _, imp := range e.impacts {
+		ok, why := sup.Match(absPath(p.Root, imp.Sink.File), imp.Sink.Line, imp.RuleID)
+		if !ok {
+			ok, why = sup.Match(absPath(p.Root, imp.Source.File), imp.Source.Line, imp.RuleID)
+		}
+		if ok {
+			imp.Justification = why
+			res.Suppressed = append(res.Suppressed, *imp)
+			continue
+		}
 		res.Impacts = append(res.Impacts, *imp)
 	}
-	sort.Slice(res.Impacts, func(i, j int) bool {
-		a, b := res.Impacts[i], res.Impacts[j]
+	sortImpacts(res.Impacts)
+	sortImpacts(res.Suppressed)
+	return res
+}
+
+func absPath(root, file string) string {
+	f := filepath.FromSlash(file)
+	if filepath.IsAbs(f) {
+		return f
+	}
+	return filepath.Join(root, f)
+}
+
+func sortImpacts(imps []Impact) {
+	sort.Slice(imps, func(i, j int) bool {
+		a, b := imps[i], imps[j]
 		if a.Sink != b.Sink {
 			return lessPos(a.Sink, b.Sink)
 		}
@@ -163,7 +192,6 @@ func Analyze(p *load.Program, t Targets) *Result {
 		}
 		return lessPos(a.Source, b.Source)
 	})
-	return res
 }
 
 func lessPos(a, b finding.Position) bool {

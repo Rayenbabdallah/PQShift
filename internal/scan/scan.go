@@ -22,6 +22,7 @@ import (
 	"github.com/pqshift/pqshift/internal/finding"
 	"github.com/pqshift/pqshift/internal/load"
 	"github.com/pqshift/pqshift/internal/rules"
+	"github.com/pqshift/pqshift/internal/suppress"
 )
 
 // Options configures package loading for a scan.
@@ -32,6 +33,7 @@ type Result struct {
 	Root       string            // absolute directory the scan ran in
 	Module     string            // main module path, if any
 	Findings   []finding.Finding // merged and sorted, most severe first
+	Suppressed []finding.Finding // findings silenced by //pqshift:ignore, with their justification
 	Packages   int
 	Files      int
 	LoadErrors []string // package load / type-check problems; the scan continues past them
@@ -84,8 +86,25 @@ func Analyze(p *load.Program) *Result {
 	}
 
 	res.Files = len(files)
-	res.Findings = c.results()
+	sup := suppress.NewCache()
+	for _, f := range c.results() {
+		if ok, why := sup.Match(absPath(p.Root, f.Pos.File), f.Pos.Line, f.RuleID); ok {
+			f.Justification = why
+			res.Suppressed = append(res.Suppressed, f)
+			continue
+		}
+		res.Findings = append(res.Findings, f)
+	}
 	return res
+}
+
+// absPath turns a position's file (relative to root, or absolute) into a path.
+func absPath(root, file string) string {
+	f := filepath.FromSlash(file)
+	if filepath.IsAbs(f) {
+		return f
+	}
+	return filepath.Join(root, f)
 }
 
 // analyzer scans one package.

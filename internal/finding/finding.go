@@ -135,6 +135,7 @@ type Finding struct {
 	Message        string      `json:"message"`
 	Recommendation string      `json:"recommendation,omitempty"`
 	NIST           *Transition `json:"nist,omitempty"`
+	Justification  string      `json:"justification,omitempty"` // set on findings suppressed by //pqshift:ignore
 }
 
 // Label is a short human-readable name such as "ECDH P-256".
