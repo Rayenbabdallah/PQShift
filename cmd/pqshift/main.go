@@ -88,9 +88,9 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir := fs.String("C", ".", "run in `dir` (a module root or a directory inside one)")
-	format := fs.String("format", "text", "output `format`: text, json or cbom (CycloneDX 1.6)")
+	format := fs.String("format", "text", "output `format`: text, json, cbom (CycloneDX 1.6) or sarif (SARIF 2.1.0)")
 	out := fs.String("o", "", "write output to `file` instead of stdout")
-	minSev := fs.String("min-severity", "", "lowest `severity` to report: info, low, medium, high (default: low for text, info otherwise)")
+	minSev := fs.String("min-severity", "", "lowest `severity` to report: info, low, medium, high (default: low for text and sarif, info otherwise)")
 	failOn := fs.String("fail-on", "", "exit with status 1 if any finding is at or above `severity`")
 	tests := fs.Bool("tests", false, "also scan _test.go files")
 	fs.Usage = func() {
@@ -105,13 +105,13 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	}
 
 	switch *format {
-	case "text", "json", "cbom":
+	case "text", "json", "cbom", "sarif":
 	default:
-		fmt.Fprintf(stderr, "pqshift: unknown format %q (want text, json or cbom)\n", *format)
+		fmt.Fprintf(stderr, "pqshift: unknown format %q (want text, json, cbom or sarif)\n", *format)
 		return 2
 	}
 	min := finding.Info
-	if *format == "text" {
+	if *format == "text" || *format == "sarif" { // inventory-only findings would be noise as code-scanning alerts
 		min = finding.Low
 	}
 	if *minSev != "" {
@@ -166,6 +166,8 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 			SerialNumber: newSerial(),
 			Timestamp:    time.Now().UTC().Format(time.RFC3339),
 		})
+	case "sarif":
+		err = report.SARIF(w, rep, min)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "pqshift:", err)
@@ -231,7 +233,7 @@ func cmdImpact(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("impact", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir := fs.String("C", ".", "run in `dir` (a module root or a directory inside one)")
-	format := fs.String("format", "text", "output `format`: text or json")
+	format := fs.String("format", "text", "output `format`: text, json or sarif")
 	out := fs.String("o", "", "write output to `file` instead of stdout")
 	sig := fs.String("sig", "ml-dsa-65", "signature `target`: ml-dsa-44, ml-dsa-65, ml-dsa-87, slh-dsa-128s, slh-dsa-128f")
 	kem := fs.String("kem", "ml-kem-768", "key-establishment `target`: ml-kem-768, ml-kem-1024, x25519mlkem768")
@@ -247,8 +249,8 @@ func cmdImpact(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if *format != "text" && *format != "json" {
-		fmt.Fprintf(stderr, "pqshift: unknown format %q (want text or json)\n", *format)
+	if *format != "text" && *format != "json" && *format != "sarif" {
+		fmt.Fprintf(stderr, "pqshift: unknown format %q (want text, json or sarif)\n", *format)
 		return 2
 	}
 	targets, err := impact.ParseTargets(*sig, *kem)
@@ -280,9 +282,12 @@ func cmdImpact(args []string, stdout, stderr io.Writer) int {
 		w = f
 	}
 	rep := &report.ImpactReport{ToolVersion: version, Module: prog.Module, Root: prog.Root, Result: res}
-	if *format == "json" {
+	switch *format {
+	case "json":
 		err = report.ImpactJSON(w, rep)
-	} else {
+	case "sarif":
+		err = report.ImpactSARIF(w, rep)
+	default:
 		err = report.ImpactText(w, rep)
 	}
 	if err != nil {
