@@ -81,6 +81,19 @@ const (
 	fixGoMod  = "Raise the go directive to 1.24 or later, or set `godebug tlsmlkem=1` in go.mod."
 )
 
+// kmsVariant drops the SDK's type prefix from a KMS algorithm constant:
+// CryptoKeyVersion_EC_SIGN_P256_SHA256 becomes EC_SIGN_P256_SHA256 and
+// SigningAlgorithmSpecEcdsaSha256 becomes EcdsaSha256.
+func kmsVariant(name string) string {
+	for _, p := range []string{"CryptoKeyVersion_", "SigningAlgorithmSpec", "EncryptionAlgorithmSpec",
+		"KeyAgreementAlgorithmSpec", "DataKeyPairSpec", "KeySpec", "SignatureAlgorithm", "EncryptionAlgorithm", "KeyType"} {
+		if v, ok := strings.CutPrefix(name, p); ok {
+			return v
+		}
+	}
+	return name
+}
+
 func syms(pkg string, names ...string) []string {
 	out := make([]string, len(names))
 	for i, n := range names {
@@ -547,7 +560,7 @@ func buildTable() []Rule {
 		}
 		for _, n := range names {
 			v := r
-			v.Variant, v.Symbols = n, []string{pkg + "." + n}
+			v.Variant, v.Symbols = kmsVariant(n), []string{pkg + "." + n}
 			add(v)
 		}
 	}

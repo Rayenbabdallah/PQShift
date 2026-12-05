@@ -126,7 +126,7 @@ func CBOM(w io.Writer, r *Report, min finding.Severity, opts CBOMOptions) error 
 				a.comp.CryptoProperties = &cdxCryptoProps{AssetType: "algorithm", AlgorithmProperties: &cdxAlgProps{
 					Primitive:                string(f.Primitive),
 					ParameterSetIdentifier:   f.Variant,
-					ExecutionEnvironment:     "software-plain-ram",
+					ExecutionEnvironment:     executionEnvironment(f),
 					NistQuantumSecurityLevel: f.QuantumLevel,
 				}}
 			}
@@ -197,6 +197,19 @@ func CBOM(w io.Writer, r *Report, min finding.Severity, opts CBOMOptions) error 
 }
 
 // assetKey groups findings into CBOM components.
+// executionEnvironment says where the key material lives: in the process for
+// library calls, in a KMS or HSM ("other") for cloud key services, and
+// "unknown" behind crypto.Signer, which may be either.
+func executionEnvironment(f finding.Finding) string {
+	switch {
+	case strings.HasPrefix(f.RuleID, "PQ-KMS-"):
+		return "other"
+	case f.RuleID == "PQ-SIGNER":
+		return "unknown"
+	}
+	return "software-plain-ram"
+}
+
 func assetKey(f finding.Finding) (key string, protocol bool) {
 	if f.Algorithm == "TLS" {
 		return "protocol/tls", true
