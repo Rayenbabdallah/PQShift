@@ -75,12 +75,23 @@ func Analyze(p *load.Program) *Result {
 				mi = &moduleInfo{path: m.Path, gomod: m.GoMod}
 				mods[m.GoMod] = mi
 			}
-			mi.hasMain = mi.hasMain || pkg.Name == "main"
+			if pkg.Name == "main" {
+				mi.hasMain = true
+				if !slices.Contains(mi.mains, pkg.PkgPath) {
+					mi.mains = append(mi.mains, pkg.PkgPath)
+				}
+			}
 			mi.usesTLS = mi.usesTLS || importsTLS(pkg)
 		}
 	}
 	for _, mi := range sortedModules(mods) {
-		if err := checkModule(c, mi); err != nil {
+		// Whether a binary of the module uses TLS decides how much its go
+		// directive matters; on error, assume it does.
+		mainTLS := func() bool {
+			ok, err := p.Reaches(context.Background(), mi.mains, map[string]bool{"crypto/tls": true})
+			return ok || err != nil
+		}
+		if err := checkModule(c, mi, mainTLS); err != nil {
 			res.LoadErrors = append(res.LoadErrors, err.Error())
 		}
 	}

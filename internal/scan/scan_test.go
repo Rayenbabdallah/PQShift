@@ -215,3 +215,20 @@ func TestSuppressed(t *testing.T) {
 		t.Errorf("suppressed = %+v", s)
 	}
 }
+
+// A binary that does not use TLS makes an old go directive matter less.
+func TestOldLibrary(t *testing.T) {
+	res, err := Run(context.Background(), Options{Dir: "../../testdata/oldlib"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []finding.Finding
+	for _, f := range res.Findings {
+		if f.RuleID == "PQ-GO-TLSMLKEM" {
+			got = append(got, f)
+		}
+	}
+	if len(got) != 1 || got[0].Severity != finding.Medium || !strings.Contains(got[0].Message, "No main package") {
+		t.Errorf("PQ-GO-TLSMLKEM = %+v", got)
+	}
+}

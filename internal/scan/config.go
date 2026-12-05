@@ -163,6 +163,7 @@ func (a *analyzer) scanGoDebug(file *ast.File) {
 type moduleInfo struct {
 	path, gomod      string
 	hasMain, usesTLS bool
+	mains            []string // main packages in the module
 }
 
 func sortedModules(m map[string]*moduleInfo) []*moduleInfo {
@@ -177,7 +178,10 @@ func sortedModules(m map[string]*moduleInfo) []*moduleInfo {
 // checkModule inspects go.mod. Go ties GODEBUG defaults to the main module's go
 // directive: tlsmlkem (X25519MLKEM768 by default) changed in Go 1.24, so a module
 // declaring an older version gets no post-quantum TLS even on a new toolchain.
-func checkModule(c *collector, mi *moduleInfo) error {
+// checkModule checks a module's go directive and godebug settings. mainTLS
+// reports whether one of the module's main packages depends on crypto/tls; it
+// is called only when the answer changes the finding.
+func checkModule(c *collector, mi *moduleInfo, mainTLS func() bool) error {
 	data, err := os.ReadFile(mi.gomod)
 	if err != nil {
 		return err
@@ -218,9 +222,13 @@ func checkModule(c *collector, mi *moduleInfo) error {
 	fd.Package = mi.path
 	fd.Message = fmt.Sprintf("go directive is %s (before 1.24), so GODEBUG tlsmlkem defaults to 0: "+
 		"crypto/tls will not offer X25519MLKEM768 when CurvePreferences is nil.", ver)
-	if !mi.hasMain {
+	switch {
+	case !mi.hasMain:
 		fd.Severity = finding.Medium
 		fd.Message += " This applies when the module builds a binary."
+	case !mainTLS():
+		fd.Severity = finding.Medium
+		fd.Message += " No main package in this module uses crypto/tls, so this applies to its tests and to binaries added later."
 	}
 	c.add(fd)
 	return nil

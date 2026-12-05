@@ -74,3 +74,25 @@ func (p *Program) Rel(file string) string {
 	}
 	return filepath.ToSlash(file)
 }
+
+// Reaches reports whether any of pkgs depends, directly or transitively, on a
+// package in targets. It loads only the import graph (no syntax or types), like
+// go list -deps.
+func (p *Program) Reaches(ctx context.Context, pkgs []string, targets map[string]bool) (bool, error) {
+	if len(pkgs) == 0 {
+		return false, nil
+	}
+	cfg := &packages.Config{Context: ctx, Dir: p.Root, Mode: packages.NeedName | packages.NeedImports | packages.NeedDeps}
+	roots, err := packages.Load(cfg, pkgs...)
+	if err != nil {
+		return false, err
+	}
+	found := false
+	packages.Visit(roots, func(pkg *packages.Package) bool {
+		if targets[pkg.PkgPath] {
+			found = true
+		}
+		return !found
+	}, nil)
+	return found, nil
+}
