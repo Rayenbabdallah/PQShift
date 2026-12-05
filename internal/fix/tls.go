@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/pqshift/pqshift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
 )
 
 func isTLSConfig(t types.Type) bool {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pqshift/pqshift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
 )
 
 // wantRE matches expectation markers in fixture files:

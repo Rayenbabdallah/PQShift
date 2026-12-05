@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/load"
-	"github.com/pqshift/pqshift/internal/scan"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/load"
+	"github.com/Rayenbabdallah/PQShift/internal/scan"
 )
 
 // copyModule copies a testdata module to a temporary directory.

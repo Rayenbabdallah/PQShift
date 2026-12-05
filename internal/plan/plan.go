@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/impact"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/impact"
 )
 
 // Phase is a stage of the migration. Phases are ordered by exposure.

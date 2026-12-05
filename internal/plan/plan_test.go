@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/impact"
-	"github.com/pqshift/pqshift/internal/load"
-	"github.com/pqshift/pqshift/internal/scan"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/impact"
+	"github.com/Rayenbabdallah/PQShift/internal/load"
+	"github.com/Rayenbabdallah/PQShift/internal/scan"
 )
 
 var day = time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)

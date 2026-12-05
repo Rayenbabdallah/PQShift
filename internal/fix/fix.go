@@ -31,8 +31,8 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/load"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/load"
 )
 
 // Class is the safety class of a rewrite.

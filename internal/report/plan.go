@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/plan"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/plan"
 )
 
 // PlanReport is the input for plan renderers.

@@ -1,4 +1,4 @@
-module github.com/pqshift/pqshift
+module github.com/Rayenbabdallah/PQShift
 
 go 1.27.0
 

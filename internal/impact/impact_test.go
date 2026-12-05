@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pqshift/pqshift/internal/load"
+	"github.com/Rayenbabdallah/PQShift/internal/load"
 )
 
 // sinkRE matches expectation markers: `code // sink PQ-IMPACT-X PQ-IMPACT-Y`.
