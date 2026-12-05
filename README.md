@@ -21,8 +21,8 @@ All five commands work: `scan` → `impact` → `plan` → `fix` → `verify`.
 
 | Command | What it does | Status |
 |---|---|---|
-| `scan` | Inventory crypto use; text, JSON or CycloneDX 1.6 CBOM | ✅ |
-| `impact` | Trace keys, ciphertexts and signatures to code that assumes their size (buffers, DB columns, wire formats) | ✅ |
+| `scan` | Inventory crypto use; text, JSON, SARIF 2.1.0 or CycloneDX 1.6 CBOM | ✅ |
+| `impact` | Trace keys, ciphertexts and signatures to code that assumes their size (buffers, DB columns, wire formats); text, JSON or SARIF | ✅ |
 | `plan` | Order the work by harvest-now-decrypt-later exposure and effort; text, Markdown task list or JSON | ✅ |
 | `fix` | Automated rewrites by safety class: TLS config, Go's `tlsmlkem` setting, HPKE DHKEM → hybrid KEM | ✅ |
 | `verify` | Build, vet, tests, effective GODEBUG, fix round-trip, baseline ratchet, live TLS probes | ✅ |
@@ -31,14 +31,18 @@ All five commands work: `scan` → `impact` → `plan` → `fix` → `verify`.
 
 - **Quantum-vulnerable public-key crypto:** RSA, ECDSA, EdDSA, ECDH/X25519, DSA, `crypto/elliptic`,
   HPKE DHKEM, NaCl box, X.509 signing and key serialization, SSH key algorithms, JWT (`golang-jwt`, any
-  major version). Key establishment is **high** (harvest-now-decrypt-later); signatures are **medium**.
+  major version), DNSSEC (`miekg/dns`). Key establishment is **high** (harvest-now-decrypt-later);
+  signatures are **medium**. Types and size constants (`ed25519.SignatureSize`) are **low**: inventory,
+  not operations.
 - **TLS configuration:** `CurvePreferences` without a hybrid ML-KEM group, `MaxVersion` below TLS 1.3, and
   static-RSA cipher suites.
 - **Go's post-quantum defaults:** a `go` directive below 1.24 (which sets `GODEBUG tlsmlkem=0` and turns off
   `X25519MLKEM768`) and explicit `tlsmlkem=0` in go.mod or `//go:debug`. These are easy to miss: on an old go
   line, a new toolchain still disables PQ TLS.
 - **Weak classical primitives** NIST disallows by 2030: MD5, SHA-1, 112-bit hashes, DES/3DES, RC4.
-  AES-128 and SHA-256 are deliberately **not** flagged; NIST rates them post-quantum Category 1+.
+  AES-128 and SHA-256 are deliberately **not** flagged; NIST rates them post-quantum Category 1+. SHA-1
+  that derives a certificate key identifier (RFC 5280 §4.2.1.2) is **low**, since it is not a security
+  function.
 - **Post-quantum and hybrid usage** (ML-KEM, ML-DSA, hybrid HPKE/TLS, CIRCL) as `info`, for the inventory.
 
 `pqshift rules` lists every rule.
@@ -83,7 +87,10 @@ Run on the Go standard library, `impact` reports two sinks: the one-byte public-
 ECDHE (`crypto/tls/key_agreement.go`). That is why post-quantum key exchange in TLS needs TLS 1.3.
 
 Limits: interface method calls and reflection are not followed, and library code is modeled by tables,
-so the results are a lower bound. Every reported impact comes with a concrete path.
+so the results are a lower bound. Every reported impact comes with a concrete path. Struct fields are
+tracked per field, not per object, so a generic `Body []byte` shared by several algorithms merges their
+flows. `impact` drops any sink the classical value could not pass either (a `len(body) != 32` check on a
+path that carries an RSA ciphertext), since such a path is not taken today.
 
 ## What `plan` produces
 
@@ -177,14 +184,58 @@ pqshift fix -w ./...
 pqshift verify -baseline before.json -probe staging.example.com ./...
 ```
 
+## Suppressing findings
+
+A `//pqshift:ignore` comment suppresses findings on its own line, or on the next line when the comment
+stands alone. Name rules to suppress only those (`*` matches a prefix), and give the reason after `--`:
+
+```go
+return md5.Sum(body) //pqshift:ignore PQ-WEAK-HASH -- HTTP cache key, not a security boundary
+
+//pqshift:ignore PQ-IMPACT-* -- fixed 32-byte X25519 share, replaced in v3 of the protocol
+copy(hdr[4:36], share)
+```
+
+Directives work in `.go` files and in go.mod. Suppressed findings are not dropped silently. Text output
+counts them, JSON lists them under `suppressed` with the reason, and SARIF keeps them with an `inSource`
+suppression that carries the reason. An impact can be suppressed at its sink or at its source.
+
+## CI and code scanning
+
+`-format sarif` writes SARIF 2.1.0 for `scan` and `impact`. Each result has a stable fingerprint that
+does not depend on line numbers, so code scanning tracks alerts across edits. Impacts carry their
+source-to-sink path as a code flow.
+
+The repository is also a GitHub Action:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-go@v5
+    with:
+      go-version: stable
+  - uses: pqshift/pqshift@v0.1.0
+    with:
+      fail-on: high        # optional: fail the job on high findings
+```
+
+It installs pqshift, runs `scan` and `impact`, and uploads both SARIF files (categories `pqshift-scan` and
+`pqshift-impact`). Inputs: `version`, `working-directory`, `packages`, `impact`, `upload`, `fail-on`.
+For a ratchet instead of a threshold, run `pqshift verify -baseline` with a scan saved from the default
+branch.
+
 ## Usage
 
 ```
-go build -o pqshift ./cmd/pqshift
+go install github.com/pqshift/pqshift/cmd/pqshift@latest    # or download a release binary
+
 
 pqshift scan [flags] [packages]        # packages default to ./...
   -C dir             run in dir (module root or below)
-  -format fmt        text (default), json, cbom
+  -format fmt        text (default), json, sarif, cbom
   -o file            write to file
   -min-severity s    info|low|medium|high (default: low for text, info otherwise)
   -fail-on s         exit 1 if any finding is at or above s (for CI)
@@ -192,7 +243,7 @@ pqshift scan [flags] [packages]        # packages default to ./...
 
 pqshift impact [flags] [packages]
   -C dir             run in dir (module root or below)
-  -format fmt        text (default), json
+  -format fmt        text (default), json, sarif
   -o file            write to file
   -sig target        ml-dsa-44, ml-dsa-65 (default), ml-dsa-87, slh-dsa-128s, slh-dsa-128f
   -kem target        ml-kem-768 (default), ml-kem-1024, x25519mlkem768
