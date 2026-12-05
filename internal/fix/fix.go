@@ -157,24 +157,40 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 		fx.want[k] = append(fx.want[k], f)
 	}
 
+	// Files of packages that do not type-check are not rewritten: the type
+	// information a rewrite relies on may be wrong there.
+	broken, brokenRel := map[string]bool{}, map[string]bool{}
+	for _, pkg := range p.Packages {
+		if len(pkg.Errors) > 0 || pkg.IllTyped || pkg.TypesInfo == nil {
+			for _, name := range pkg.CompiledGoFiles {
+				broken[name] = true
+				brokenRel[p.Rel(name)] = true
+			}
+		}
+	}
 	seen := map[string]bool{}
 	for _, pkg := range p.Packages {
 		for i, file := range pkg.Syntax {
 			name := pkg.CompiledGoFiles[i]
-			if seen[name] || pkg.TypesInfo == nil {
+			if seen[name] || broken[name] {
 				continue
 			}
 			seen[name] = true
 			fx.visitFile(pkg, file, name)
 		}
 	}
+
 	fx.finishModules()
 
 	// Findings we could not locate or rewrite.
 	for _, fs := range fx.want {
 		for _, f := range fs {
 			if !fx.done[f] {
-				fx.skip(f, unlocated(f.RuleID))
+				if brokenRel[f.Pos.File] {
+					fx.skip(f, "the package does not type-check; fix its build errors first")
+				} else {
+					fx.skip(f, unlocated(f.RuleID))
+				}
 			}
 		}
 	}

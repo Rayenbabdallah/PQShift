@@ -153,7 +153,8 @@ the same time and stored keys must be regenerated. Only safe rewrites run by def
 `fix` sets `godebug tlsmlkem=1` instead of raising the go directive, because raising the go directive also
 changes other GODEBUG defaults and language semantics. It skips what it cannot rewrite safely and says why,
 for example a `CurvePreferences` list that is built at runtime, an HPKE KEM over P-521 (no hybrid exists),
-or a package that builds DHKEM keys from ecdh keys. A `crypto/ecdh` import the rewrite leaves unused is removed, and files that were
+or a package that builds DHKEM keys from ecdh keys. Packages that do not type-check (missing generated
+code, a cgo dependency) are skipped and listed, and the rest of the module is still fixed. A `crypto/ecdh` import the rewrite leaves unused is removed, and files that were
 gofmt-clean stay gofmt-clean. Moving ECDH code to ML-KEM, or signatures to ML-DSA, changes protocols and
 data formats. That work is in the plan, not in `fix`.
 

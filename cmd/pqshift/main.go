@@ -414,8 +414,7 @@ func cmdFix(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if len(prog.Errors) > 0 {
-		fmt.Fprintln(stderr, "pqshift: not rewriting code that does not type-check")
-		return 2
+		fmt.Fprintln(stderr, "pqshift: packages that do not type-check are not rewritten")
 	}
 	res, err := fix.Run(prog, scan.Analyze(prog).Findings, fix.Options{Classes: classes})
 	if err != nil {

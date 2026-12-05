@@ -246,3 +246,25 @@ func TestParseClasses(t *testing.T) {
 		t.Error("accepted an unknown class")
 	}
 }
+
+// A package that does not type-check is skipped; the rest of the module is fixed.
+func TestBrokenPackage(t *testing.T) {
+	dir := copyModule(t, "fixbroken")
+	p, err := load.Load(context.Background(), load.Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Errors) == 0 {
+		t.Fatal("bad/bad.go should not type-check")
+	}
+	res, err := Run(p, scan.Analyze(p).Findings, Options{Classes: map[Class]bool{Safe: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Changes) != 1 || res.Changes[0].Pos.File != "good/good.go" {
+		t.Errorf("changes = %+v", res.Changes)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].Pos.File != "bad/bad.go" || !strings.Contains(res.Skipped[0].Reason, "type-check") {
+		t.Errorf("skipped = %+v", res.Skipped)
+	}
+}
