@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -25,7 +26,18 @@ import (
 	"github.com/pqshift/pqshift/internal/verify"
 )
 
-const version = "0.1.0-dev"
+// version is set at release time with -ldflags "-X main.version=v0.1.0".
+// Otherwise it comes from the module version that 'go install' records.
+var version = "dev"
+
+func init() {
+	if version != "dev" {
+		return
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		version = bi.Main.Version
+	}
+}
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
