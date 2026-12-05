@@ -1,0 +1,86 @@
+name: pqshift
+description: Find quantum-vulnerable cryptography in Go code and upload the results to GitHub code scanning.
+author: pqshift
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  version:
+    description: pqshift version to install (a tag such as v0.1.0, or "latest").
+    default: latest
+  working-directory:
+    description: Directory of the Go module to scan.
+    default: .
+  packages:
+    description: Package patterns to analyze.
+    default: ./...
+  impact:
+    description: Also report code that breaks when keys and signatures grow (true/false).
+    default: "true"
+  upload:
+    description: Upload SARIF to GitHub code scanning (needs security-events write permission).
+    default: "true"
+  fail-on:
+    description: Fail the step if any finding is at or above this severity (info, low, medium, high). Empty never fails.
+    default: ""
+
+outputs:
+  sarif:
+    description: Path of the scan SARIF file.
+    value: ${{ steps.scan.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install pqshift
+      shell: bash
+      run: go install "github.com/pqshift/pqshift/cmd/pqshift@${{ inputs.version }}"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        out="$RUNNER_TEMP/pqshift-scan.sarif"
+        args=(scan -format sarif -o "$out")
+        [ -n "$FAIL_ON" ] && args+=(-fail-on "$FAIL_ON")
+        set +e
+        pqshift "${args[@]}" $PACKAGES
+        status=$?
+        set -e
+        echo "sarif=$out" >> "$GITHUB_OUTPUT"
+        echo "status=$status" >> "$GITHUB_OUTPUT"
+        [ $status -le 1 ] || exit $status
+
+    - name: Impact
+      if: inputs.impact == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: pqshift impact -format sarif -o "$RUNNER_TEMP/pqshift-impact.sarif" $PACKAGES
+
+    - name: Upload scan results
+      if: inputs.upload == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ runner.temp }}/pqshift-scan.sarif
+        category: pqshift-scan
+
+    - name: Upload impact results
+      if: inputs.upload == 'true' && inputs.impact == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ runner.temp }}/pqshift-impact.sarif
+        category: pqshift-impact
+
+    - name: Apply fail-on
+      if: steps.scan.outputs.status == '1'
+      shell: bash
+      run: |
+        echo "pqshift found findings at or above '${{ inputs.fail-on }}'" >&2
+        exit 1
