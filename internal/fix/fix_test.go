@@ -268,3 +268,32 @@ func TestBrokenPackage(t *testing.T) {
 		t.Errorf("skipped = %+v", res.Skipped)
 	}
 }
+
+// fix never edits files outside the directory it runs in, even when the
+// package patterns reach them.
+func TestOutsideRoot(t *testing.T) {
+	dir := copyModule(t, "fixgodebug")
+	sub := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "sub.go"), []byte("package sub\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := load.Load(context.Background(), load.Options{Dir: sub, Patterns: []string{"../..."}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(p, scan.Analyze(p).Findings, Options{Classes: map[Class]bool{Safe: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Changes) != 0 || len(res.Files) != 0 || len(res.Skipped) == 0 {
+		t.Fatalf("changes %+v files %d skipped %+v", res.Changes, len(res.Files), res.Skipped)
+	}
+	for _, s := range res.Skipped {
+		if !strings.Contains(s.Reason, "outside the directory") {
+			t.Errorf("skipped %s: %s", s.Pos, s.Reason)
+		}
+	}
+}

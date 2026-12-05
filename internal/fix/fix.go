@@ -25,6 +25,7 @@ import (
 	"go/token"
 	"go/types"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -153,6 +154,10 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 			}
 			continue
 		}
+		if outside(f.Pos.File) {
+			fx.skip(f, "the file is outside the directory being fixed; run fix in its own module")
+			continue
+		}
 		k := key{f.Pos.File, f.Pos.Line}
 		fx.want[k] = append(fx.want[k], f)
 	}
@@ -201,6 +206,12 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 	sort.Slice(fx.res.Skipped, func(i, j int) bool { return lessPos(fx.res.Skipped[i].Pos, fx.res.Skipped[j].Pos) })
 	sort.Slice(fx.res.Files, func(i, j int) bool { return fx.res.Files[i].Path < fx.res.Files[j].Path })
 	return fx.res, nil
+}
+
+// outside reports whether a position's file (relative to the program root, as
+// load.Program.Rel gives it) lies outside the root.
+func outside(rel string) bool {
+	return rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(filepath.FromSlash(rel))
 }
 
 // unlocated explains a finding fix found no rewritable expression for.
@@ -344,6 +355,9 @@ func (fx *fixer) apply() error {
 	}
 	sort.Strings(paths)
 	for _, abs := range paths {
+		if outside(fx.p.Rel(abs)) {
+			return fmt.Errorf("refusing to rewrite %s: outside %s", abs, fx.p.Root)
+		}
 		fe := fx.files[abs]
 		old, err := fx.source(abs)
 		if err != nil {

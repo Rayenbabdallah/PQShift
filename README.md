@@ -17,7 +17,11 @@ HIGH    transport/tls.go:12:3  TLS key exchange
 
 ## Status
 
-All five commands work: `scan` → `impact` → `plan` → `fix` → `verify`.
+**v0.1, a preview.** All five commands work: `scan` → `impact` → `plan` → `fix` → `verify`. They have
+been run on 16 open-source Go projects ([evaluation](docs/evaluation.md)). Until 1.0, rule IDs, JSON
+fields and CLI flags may change between minor versions; [CHANGELOG.md](CHANGELOG.md) lists every change.
+SARIF fingerprints and `//pqshift:ignore` directives are kept stable, so code-scanning alerts and
+suppressions survive upgrades.
 
 | Command | What it does | Status |
 |---|---|---|
@@ -27,11 +31,77 @@ All five commands work: `scan` → `impact` → `plan` → `fix` → `verify`.
 | `fix` | Automated rewrites by safety class: TLS config, Go's `tlsmlkem` setting, HPKE DHKEM → hybrid KEM | ✅ |
 | `verify` | Build, vet, tests, effective GODEBUG, fix round-trip, baseline ratchet, live TLS probes | ✅ |
 
+## Install
+
+Download a binary for Linux, macOS or Windows from the
+[releases page](https://github.com/Rayenbabdallah/crypto/releases) (`checksums.txt` lists the SHA-256
+of each archive), or build from source with Go 1.27 or later:
+
+```
+git clone https://github.com/Rayenbabdallah/crypto pqshift
+cd pqshift && go build -o pqshift ./cmd/pqshift
+```
+
+## Quickstart
+
+Run these in the root of a Go module (anything `go build ./...` works in). `scan`, `impact`, `plan` and
+`fix` only load and type-check your code; they never run it.
+
+**1. Get the work plan.** This is the best first view of a codebase. It runs `scan` and `impact` and
+groups the results into ordered work items with deadlines:
+
+```
+pqshift plan ./...
+pqshift plan -format markdown -o pq-plan.md ./...     # as a GitHub task list
+```
+
+**2. Read the findings behind it.** Start with the urgent ones; text output hides only `info` (post-quantum
+use) by default:
+
+```
+pqshift scan -min-severity high ./...      # harvest-now-decrypt-later exposure first
+pqshift scan -min-severity medium ./...    # every operation to migrate, without key types and sizes
+pqshift scan -format cbom -o cbom.json ./...   # the full inventory as a CycloneDX 1.6 CBOM
+```
+
+**3. See what breaks when sizes grow.** ML-KEM and ML-DSA keys and signatures are often 10 to 50 times
+larger than what they replace:
+
+```
+pqshift impact ./...
+```
+
+**4. Apply the safe fixes.** `fix` handles configuration only (TLS settings, Go's `tlsmlkem` default,
+HPKE KEM choice). Most migration work is code and protocol changes that `plan` describes:
+
+```
+pqshift fix ./...        # review the diff
+pqshift fix -w ./...     # apply it
+```
+
+**5. Record decisions** where a finding is intentional, so it stops coming back:
+
+```go
+sum := md5.Sum(body) //pqshift:ignore PQ-WEAK-HASH -- HTTP ETag, not a security boundary
+```
+
+**6. Guard it in CI.** Save a scan as a baseline and fail on regressions, or use the
+[GitHub Action](#ci-and-code-scanning):
+
+```
+pqshift scan -format json -o pq-baseline.json ./...
+pqshift verify -baseline pq-baseline.json ./...
+```
+
+`verify` runs `go build`, `go vet` and `go test`, so unlike the other commands it **does** execute your
+code's tests.
+
 ## What `scan` detects
 
 - **Quantum-vulnerable public-key crypto:** RSA, ECDSA, EdDSA, ECDH/X25519, DSA, `crypto/elliptic`,
   HPKE DHKEM, NaCl box, X.509 signing and key serialization, SSH key algorithms, JWT (`golang-jwt`, any
-  major version), DNSSEC (`miekg/dns`). Key establishment is **high** (harvest-now-decrypt-later);
+  major version), JOSE (`go-jose` and `jwx` JWS and JWE algorithms), DNSSEC (`miekg/dns`). Key
+  establishment is **high** (harvest-now-decrypt-later);
   signatures are **medium**. Types and size constants (`ed25519.SignatureSize`) are **low**: inventory,
   not operations.
 - **TLS configuration:** `CurvePreferences` without a hybrid ML-KEM group, `MaxVersion` below TLS 1.3, and
@@ -43,7 +113,13 @@ All five commands work: `scan` → `impact` → `plan` → `fix` → `verify`.
   AES-128 and SHA-256 are deliberately **not** flagged; NIST rates them post-quantum Category 1+. SHA-1
   that derives a certificate key identifier (RFC 5280 §4.2.1.2) is **low**, since it is not a security
   function.
-- **Post-quantum and hybrid usage** (ML-KEM, ML-DSA, hybrid HPKE/TLS, CIRCL) as `info`, for the inventory.
+- **Keys held elsewhere:** signing and decryption through `crypto.Signer`/`crypto.Decrypter` (often an
+  HSM or KMS key) and through the AWS KMS, Google Cloud KMS and Azure Key Vault clients. The key's type
+  decides the algorithm, so these are reported for classification. KMS key specs and algorithm
+  identifiers in code (`types.KeySpecEccNistP256`, `kmspb.CryptoKeyVersion_EC_SIGN_P256_SHA256`) are
+  classified directly, including the post-quantum ones (`KeySpecMlDsa65`, `PQ_SIGN_ML_DSA_65`).
+- **Post-quantum and hybrid usage** (ML-KEM, ML-DSA, hybrid HPKE/TLS, CIRCL, KMS ML-DSA/ML-KEM keys) as
+  `info`, for the inventory.
 
 `pqshift rules` lists every rule.
 
@@ -133,7 +209,9 @@ weights: a configuration value is 1 point, a call site 2, a size assumption in c
 
 ## What `fix` rewrites
 
-`fix` rewrites the findings that have a mechanical fix. It prints a unified diff (`git apply`-compatible)
+`fix` covers configuration, not migration. In the 16-project evaluation it had one rewrite to make,
+because well-maintained projects already use Go's post-quantum TLS default; the remaining work was code
+and protocol changes, which `plan` lays out. `fix` rewrites the findings that have a mechanical fix. It prints a unified diff (`git apply`-compatible)
 and writes nothing unless you pass `-w`. Every rewrite comes from a scan finding and has a safety class:
 
 | Class | Rule | Rewrite |
@@ -229,17 +307,6 @@ Inputs: `working-directory`, `packages`, `impact`, `upload`, `fail-on`.
 For a ratchet instead of a threshold, run `pqshift verify -baseline` with a scan saved from the default
 branch.
 
-## Install
-
-Download a binary for Linux, macOS or Windows from the
-[releases page](https://github.com/Rayenbabdallah/crypto/releases) (`checksums.txt` lists the SHA-256
-of each archive), or build from source with Go 1.27 or later:
-
-```
-git clone https://github.com/Rayenbabdallah/crypto pqshift
-cd pqshift && go build -o pqshift ./cmd/pqshift
-```
-
 ## Usage
 
 ```
@@ -310,7 +377,9 @@ real migrations.
 go test ./...
 ```
 
-`testdata/fixture`, `testdata/oldgo`, `testdata/oldlib` and `testdata/impact` are small modules
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a rule. Security reports: [SECURITY.md](SECURITY.md).
+
+`testdata/fixture`, `testdata/libs`, `testdata/oldgo`, `testdata/oldlib` and `testdata/impact` are small modules
 (`testdata/fixmod`, `testdata/fixgodebug` and `testdata/fixbroken` hold the edge cases for `fix`). Every expected finding is
 marked inline:
 
