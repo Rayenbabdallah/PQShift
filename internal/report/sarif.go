@@ -17,7 +17,7 @@ import (
 // SARIF 2.1.0 (OASIS), the subset GitHub code scanning and most CI dashboards read.
 
 // InformationURI is the project page reported in SARIF output.
-var InformationURI = "https://github.com/pqshift/pqshift"
+var InformationURI = "https://github.com/Rayenbabdallah/crypto"
 
 type sarifLog struct {
 	Schema  string     `json:"$schema"`

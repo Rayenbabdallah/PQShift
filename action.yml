@@ -5,10 +5,10 @@ branding:
   icon: shield
   color: purple
 
+# pqshift is built from the action's own source, so the ref you pin
+# (uses: owner/repo@v0.1.0) is the pqshift version you run. Needs Go on the
+# runner (actions/setup-go), which loading the analyzed code needs anyway.
 inputs:
-  version:
-    description: pqshift version to install (a tag such as v0.1.0, or "latest").
-    default: latest
   working-directory:
     description: Directory of the Go module to scan.
     default: .
@@ -33,9 +33,16 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Install pqshift
+    - name: Build pqshift
       shell: bash
-      run: go install "github.com/pqshift/pqshift/cmd/pqshift@${{ inputs.version }}"
+      working-directory: ${{ github.action_path }}
+      env:
+        VERSION: ${{ github.action_ref }}
+      run: |
+        bin="$RUNNER_TEMP/pqshift-bin"
+        ext=""; [ "$RUNNER_OS" = Windows ] && ext=.exe
+        go build -trimpath -ldflags "-X main.version=${VERSION:-dev}" -o "$bin/pqshift$ext" ./cmd/pqshift
+        echo "$bin" >> "$GITHUB_PATH"
 
     - name: Scan
       id: scan

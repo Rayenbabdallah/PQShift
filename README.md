@@ -218,21 +218,31 @@ steps:
   - uses: actions/setup-go@v5
     with:
       go-version: stable
-  - uses: pqshift/pqshift@v0.1.0
+  - uses: Rayenbabdallah/crypto@v0.1.0
     with:
       fail-on: high        # optional: fail the job on high findings
 ```
 
-It installs pqshift, runs `scan` and `impact`, and uploads both SARIF files (categories `pqshift-scan` and
-`pqshift-impact`). Inputs: `version`, `working-directory`, `packages`, `impact`, `upload`, `fail-on`.
+It builds pqshift from the action's own source, so the ref you pin is the version you run. It then runs
+`scan` and `impact` and uploads both SARIF files (categories `pqshift-scan` and `pqshift-impact`).
+Inputs: `working-directory`, `packages`, `impact`, `upload`, `fail-on`.
 For a ratchet instead of a threshold, run `pqshift verify -baseline` with a scan saved from the default
 branch.
+
+## Install
+
+Download a binary for Linux, macOS or Windows from the
+[releases page](https://github.com/Rayenbabdallah/crypto/releases) (`checksums.txt` lists the SHA-256
+of each archive), or build from source with Go 1.27 or later:
+
+```
+git clone https://github.com/Rayenbabdallah/crypto pqshift
+cd pqshift && go build -o pqshift ./cmd/pqshift
+```
 
 ## Usage
 
 ```
-go install github.com/pqshift/pqshift/cmd/pqshift@latest    # or download a release binary
-
 
 pqshift scan [flags] [packages]        # packages default to ./...
   -C dir             run in dir (module root or below)

@@ -47,7 +47,57 @@ jobs:
           ./pqshift scan -C /tmp/oldgo -format json -o /tmp/before.json ./...
           ./pqshift fix -C /tmp/oldgo -w ./...
           ./pqshift verify -C /tmp/oldgo -baseline /tmp/before.json ./...
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: validate SARIF against the 2.1.0 schema
+        run: |
+          curl -fsSL -o sarif-schema.json https://json.schemastore.org/sarif-2.1.0.json
+          pip install --quiet jsonschema
+          python - fixture.sarif impact.sarif <<'EOF'
+          import json, sys
+          import jsonschema
+          schema = json.load(open("sarif-schema.json"))
+          for path in sys.argv[1:]:
+              doc = json.load(open(path))
+              jsonschema.validate(doc, schema)
+              results = doc["runs"][0]["results"]
+              assert results, f"{path}: no results"
+              print(f"{path}: valid, {len(results)} results")
+          EOF
       - uses: actions/upload-artifact@v4
         with:
           name: sarif
           path: "*.sarif"
+
+  # The GitHub Action, as a workflow uses it (without uploading to code scanning).
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - id: run
+        uses: ./
+        with:
+          working-directory: testdata/fixture
+          upload: "false"
+      - name: the action wrote SARIF
+        shell: bash
+        run: test -s "${{ steps.run.outputs.sarif }}" && test -s "$RUNNER_TEMP/pqshift-impact.sarif"
+      - id: gate
+        uses: ./
+        continue-on-error: true
+        with:
+          working-directory: testdata/fixture
+          upload: "false"
+          impact: "false"
+          fail-on: high
+      - name: fail-on fails the step
+        shell: bash
+        run: test "${{ steps.gate.outcome }}" = failure
