@@ -98,8 +98,8 @@ func compare(t *testing.T, got, want map[string][]string) {
 func TestFixture(t *testing.T) {
 	p, res := analyze(t, "../../testdata/impact", DefaultTargets())
 	compare(t, byLine(res), readSinks(t, p.Root))
-	if res.Sources != 13 {
-		t.Errorf("Sources = %d, want 13", res.Sources)
+	if res.Sources != 15 {
+		t.Errorf("Sources = %d, want 15", res.Sources)
 	}
 }
 
@@ -195,5 +195,16 @@ func TestScanFixture(t *testing.T) {
 	_, res := analyze(t, "../../testdata/fixture", DefaultTargets())
 	if len(res.Impacts) != 0 {
 		t.Errorf("unexpected impacts: %+v", res.Impacts)
+	}
+}
+
+func TestSuppressed(t *testing.T) {
+	_, res := analyze(t, "../../testdata/impact", DefaultTargets())
+	if len(res.Suppressed) != 1 {
+		t.Fatalf("Suppressed = %+v", res.Suppressed)
+	}
+	s := res.Suppressed[0]
+	if s.RuleID != "PQ-IMPACT-ARRAY" || s.Sink.File != "safe/safe.go" || s.Justification != "v1 protocol, replaced by v2" {
+		t.Errorf("suppressed = %+v", s)
 	}
 }

@@ -81,6 +81,19 @@ const (
 	fixGoMod  = "Raise the go directive to 1.24 or later, or set `godebug tlsmlkem=1` in go.mod."
 )
 
+// kmsVariant drops the SDK's type prefix from a KMS algorithm constant:
+// CryptoKeyVersion_EC_SIGN_P256_SHA256 becomes EC_SIGN_P256_SHA256 and
+// SigningAlgorithmSpecEcdsaSha256 becomes EcdsaSha256.
+func kmsVariant(name string) string {
+	for _, p := range []string{"CryptoKeyVersion_", "SigningAlgorithmSpec", "EncryptionAlgorithmSpec",
+		"KeyAgreementAlgorithmSpec", "DataKeyPairSpec", "KeySpec", "SignatureAlgorithm", "EncryptionAlgorithm", "KeyType"} {
+		if v, ok := strings.CutPrefix(name, p); ok {
+			return v
+		}
+	}
+	return name
+}
+
 func syms(pkg string, names ...string) []string {
 	out := make([]string, len(names))
 	for i, n := range names {
@@ -435,6 +448,173 @@ func buildTable() []Rule {
 		add(r)
 	}
 
+	// ---- DNSSEC (github.com/miekg/dns) ---------------------------------------------------
+	// Every DNSSEC algorithm in use today is RSA, ECDSA or EdDSA, so signing,
+	// verification and keys are quantum-vulnerable whichever the zone picked.
+	const dns = "github.com/miekg/dns"
+	const fixDNSSEC = "No post-quantum DNSSEC algorithm is standardized yet. Automate key and algorithm rollovers now so zones can switch when one is, and keep resolvers able to validate new algorithms."
+	add(
+		Rule{ID: "PQ-DNSSEC-SIGN", Symbols: syms(dns, "RRSIG.Sign", "SIG.Sign"), Algorithm: "DNSSEC", Variant: "RRSIG",
+			Primitive: finding.Signature, Functions: fns(finding.Sign), Risk: qv, Severity: finding.Medium, NIST: tSig,
+			Fix: fixDNSSEC, Message: "DNSSEC signing with a quantum-vulnerable algorithm (RSA, ECDSA or EdDSA)."},
+		Rule{ID: "PQ-DNSSEC-VERIFY", Symbols: syms(dns, "RRSIG.Verify", "SIG.Verify"), Algorithm: "DNSSEC", Variant: "RRSIG",
+			Primitive: finding.Signature, Functions: fns(finding.Verify), Risk: qv, Severity: finding.Medium, NIST: tSig,
+			Fix: fixDNSSEC, Message: "DNSSEC validation of quantum-vulnerable signatures (RSA, ECDSA or EdDSA)."},
+		Rule{ID: "PQ-DNSSEC-KEY", Symbols: syms(dns, "DNSKEY.Generate", "DNSKEY.NewPrivateKey", "DNSKEY.ReadPrivateKey"),
+			Algorithm: "DNSSEC", Variant: "DNSKEY", Primitive: finding.Signature, Functions: fns(finding.KeyGen),
+			Risk: qv, Severity: finding.Medium, NIST: tSig, Fix: fixDNSSEC,
+			Message: "DNSSEC key generation or loading for a quantum-vulnerable algorithm."},
+	)
+	dnsAlg := Rule{ID: "PQ-DNSSEC-ALG", Primitive: finding.Signature, Functions: fns(finding.Sign, finding.Verify),
+		Risk: qv, Severity: finding.Medium, NIST: tSig, Fix: fixDNSSEC, Message: "Quantum-vulnerable DNSSEC algorithm."}
+	for _, a := range []struct{ sym, alg, variant string }{
+		{"RSAMD5", "RSA", "RSAMD5"}, {"RSASHA1", "RSA", "RSASHA1"}, {"RSASHA1NSEC3SHA1", "RSA", "RSASHA1-NSEC3-SHA1"},
+		{"RSASHA256", "RSA", "RSASHA256"}, {"RSASHA512", "RSA", "RSASHA512"},
+		{"DSA", "DSA", "DSA"}, {"DSANSEC3SHA1", "DSA", "DSA-NSEC3-SHA1"},
+		{"ECDSAP256SHA256", "ECDSA", "ECDSAP256SHA256"}, {"ECDSAP384SHA384", "ECDSA", "ECDSAP384SHA384"},
+		{"ED25519", "EdDSA", "ED25519"}, {"ED448", "EdDSA", "ED448"},
+	} {
+		r := dnsAlg
+		r.Algorithm, r.Variant, r.Symbols = a.alg, a.variant, []string{dns + "." + a.sym}
+		add(r)
+	}
+
+	// ---- JOSE: go-jose (github.com/go-jose and gopkg.in/square) and jwx -------------------
+	// JWS signature and JWE key-management algorithm identifiers. A JWE key
+	// algorithm protects the content key, so it is harvest-now-decrypt-later.
+	const fixJWS = "Plan for ML-DSA JWS (IETF JOSE drafts). Keep the algorithm configurable so tokens can switch."
+	const fixJWE = "Plan for ML-KEM JWE key management (IETF JOSE drafts); until then keep JWE lifetimes short and the algorithm configurable."
+	jose := []string{"github.com/go-jose/go-jose", "gopkg.in/square/go-jose", "gopkg.in/go-jose/go-jose", "github.com/lestrrat-go/jwx/jwa"}
+	joseSig := Rule{ID: "PQ-JOSE-ALG", Primitive: finding.Signature, Functions: fns(finding.Sign, finding.Verify),
+		Risk: qv, Severity: finding.Medium, NIST: tSig, Fix: fixJWS, Message: "Quantum-vulnerable JWS signature algorithm."}
+	joseKey := Rule{ID: "PQ-JOSE-KEYALG", Primitive: finding.PKE, Functions: fns(finding.Encrypt, finding.Decrypt),
+		Risk: qv, Severity: finding.High, NIST: tKE, Fix: fixJWE,
+		Message: "Quantum-vulnerable JWE key management: content keys are exposed to harvest-now-decrypt-later."}
+	for _, pkg := range jose {
+		for _, a := range []struct{ sym, alg string }{
+			{"RS256", "RSA"}, {"RS384", "RSA"}, {"RS512", "RSA"}, {"PS256", "RSA"}, {"PS384", "RSA"}, {"PS512", "RSA"},
+			{"ES256", "ECDSA"}, {"ES384", "ECDSA"}, {"ES512", "ECDSA"}, {"ES256K", "ECDSA"}, {"EdDSA", "EdDSA"},
+		} {
+			r := joseSig
+			r.Algorithm, r.Variant, r.Symbols = a.alg, a.sym, []string{pkg + "." + a.sym}
+			add(r)
+		}
+		for _, a := range []struct{ sym, alg, variant string }{
+			{"RSA1_5", "RSA", "RSA1_5"}, {"RSA_OAEP", "RSA", "RSA-OAEP"}, {"RSA_OAEP_256", "RSA", "RSA-OAEP-256"},
+			{"RSA_OAEP_384", "RSA", "RSA-OAEP-384"}, {"RSA_OAEP_512", "RSA", "RSA-OAEP-512"},
+			{"ECDH_ES", "ECDH", "ECDH-ES"}, {"ECDH_ES_A128KW", "ECDH", "ECDH-ES+A128KW"},
+			{"ECDH_ES_A192KW", "ECDH", "ECDH-ES+A192KW"}, {"ECDH_ES_A256KW", "ECDH", "ECDH-ES+A256KW"},
+		} {
+			r := joseKey
+			r.Algorithm, r.Variant, r.Symbols = a.alg, a.variant, []string{pkg + "." + a.sym}
+			add(r)
+		}
+	}
+
+	// ---- Keys held elsewhere: crypto.Signer, cloud KMS, Key Vault ------------------------
+	// The key never enters the process, so its algorithm is the key's: these
+	// calls are inventory to classify. Algorithm identifiers name it outright.
+	const fixRemote = "The key's type decides the algorithm. Check it in the KMS or HSM; AWS KMS and Cloud KMS offer ML-DSA and ML-KEM keys, so plan a key rotation and update verifiers first."
+	add(
+		Rule{ID: "PQ-SIGNER", Symbols: syms("crypto", "Signer.Sign", "Decrypter.Decrypt"), Algorithm: "unknown",
+			Variant: "crypto.Signer", Primitive: finding.UnknownPrimitive, Functions: fns(finding.Sign, finding.Decrypt),
+			Risk: unk, Severity: finding.Low, Fix: fixRemote,
+			Message: "Signature or decryption through crypto.Signer/crypto.Decrypter: the algorithm is the key's, often an HSM or KMS key."},
+	)
+	const awsKMS, gcpKMS, azKeys = "github.com/aws/aws-sdk-go-v2/service/kms", "cloud.google.com/go/kms/apiv1", "github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
+	kmsOp := Rule{ID: "PQ-KMS-KEY", Algorithm: "unknown", Primitive: finding.UnknownPrimitive, Risk: unk,
+		Severity: finding.Medium, Fix: fixRemote}
+	for _, a := range []struct {
+		variant string
+		fns     []finding.Function
+		syms    []string
+	}{
+		{"AWS KMS", fns(finding.Sign, finding.Verify), syms(awsKMS, "Client.Sign", "Client.Verify", "Client.GetPublicKey", "Client.GenerateDataKeyPair", "Client.GenerateDataKeyPairWithoutPlaintext")},
+		{"Cloud KMS", fns(finding.Sign, finding.Decrypt), syms(gcpKMS, "KeyManagementClient.AsymmetricSign", "KeyManagementClient.AsymmetricDecrypt", "KeyManagementClient.GetPublicKey")},
+		{"Azure Key Vault", fns(finding.Sign, finding.Verify, finding.Decrypt), syms(azKeys, "Client.Sign", "Client.Verify", "Client.WrapKey", "Client.UnwrapKey")},
+	} {
+		r := kmsOp
+		r.Variant, r.Functions, r.Symbols = a.variant, a.fns, a.syms
+		r.Message = "Asymmetric operation with a key held in " + a.variant + ": the key's spec decides the algorithm."
+		add(r)
+	}
+	add(Rule{ID: "PQ-KMS-KEY", Symbols: syms(awsKMS, "Client.DeriveSharedSecret"), Algorithm: "ECDH", Variant: "AWS KMS",
+		Primitive: finding.KeyAgree, Functions: fns(finding.KeyDerive), Risk: qv, Severity: finding.High, NIST: tKE, Fix: fixKE,
+		Message: "Key agreement with a key held in AWS KMS (ECDH only) is exposed to harvest-now-decrypt-later."})
+
+	// KMS algorithm identifiers.
+	kmsAlg := func(id string, risk finding.Risk, sev finding.Severity, prim finding.Primitive, alg string, level int, pkg string, names ...string) {
+		r := Rule{ID: id, Algorithm: alg, Primitive: prim, Risk: risk, Severity: sev, Level: level}
+		switch {
+		case risk != qv:
+			r.Message = alg + " key in a cloud KMS."
+		case prim == finding.Signature:
+			r.Functions, r.NIST, r.Fix = fns(finding.Sign, finding.Verify), tSig, fixRemote
+			r.Message = "Quantum-vulnerable " + alg + " signing key or algorithm in a cloud KMS."
+		case prim == finding.UnknownPrimitive:
+			r.NIST, r.Fix = tPK, fixRemote
+			r.Message = "Quantum-vulnerable " + alg + " key type in a cloud KMS."
+		default:
+			r.Functions, r.NIST, r.Fix = fns(finding.Decrypt), tKE, fixRemote
+			r.Message = "Quantum-vulnerable " + alg + " encryption or key agreement in a cloud KMS (harvest-now-decrypt-later)."
+		}
+		for _, n := range names {
+			v := r
+			v.Variant, v.Symbols = kmsVariant(n), []string{pkg + "." + n}
+			add(v)
+		}
+	}
+	const awsT, gcpPB = awsKMS + "/types", gcpKMS + "/kmspb"
+	sig, pke, ka, anyP := finding.Signature, finding.PKE, finding.KeyAgree, finding.UnknownPrimitive
+	med, high, info := finding.Medium, finding.High, finding.Info
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "RSA", 0, awsT, "SigningAlgorithmSpecRsassaPssSha256", "SigningAlgorithmSpecRsassaPssSha384",
+		"SigningAlgorithmSpecRsassaPssSha512", "SigningAlgorithmSpecRsassaPkcs1V15Sha256", "SigningAlgorithmSpecRsassaPkcs1V15Sha384",
+		"SigningAlgorithmSpecRsassaPkcs1V15Sha512")
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "ECDSA", 0, awsT, "SigningAlgorithmSpecEcdsaSha256", "SigningAlgorithmSpecEcdsaSha384",
+		"SigningAlgorithmSpecEcdsaSha512", "SigningAlgorithmSpecSm2dsa")
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "EdDSA", 0, awsT, "SigningAlgorithmSpecEd25519Sha512", "SigningAlgorithmSpecEd25519PhSha512")
+	kmsAlg("PQ-KMS-ALG", qv, high, pke, "RSA", 0, awsT, "EncryptionAlgorithmSpecRsaesOaepSha1", "EncryptionAlgorithmSpecRsaesOaepSha256")
+	kmsAlg("PQ-KMS-ALG", qv, high, pke, "SM2", 0, awsT, "EncryptionAlgorithmSpecSm2pke")
+	kmsAlg("PQ-KMS-ALG", qv, high, ka, "ECDH", 0, awsT, "KeyAgreementAlgorithmSpecEcdh")
+	kmsAlg("PQ-KMS-ALG", qv, med, anyP, "RSA", 0, awsT, "KeySpecRsa2048", "KeySpecRsa3072", "KeySpecRsa4096",
+		"DataKeyPairSpecRsa2048", "DataKeyPairSpecRsa3072", "DataKeyPairSpecRsa4096")
+	kmsAlg("PQ-KMS-ALG", qv, med, anyP, "ECC", 0, awsT, "KeySpecEccNistP256", "KeySpecEccNistP384", "KeySpecEccNistP521",
+		"KeySpecEccSecgP256k1", "KeySpecSm2", "KeySpecEccNistEdwards25519", "DataKeyPairSpecEccNistP256", "DataKeyPairSpecEccNistP384",
+		"DataKeyPairSpecEccNistP521", "DataKeyPairSpecEccSecgP256k1", "DataKeyPairSpecSm2", "DataKeyPairSpecEccNistEdwards25519")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "ML-DSA", 0, awsT, "SigningAlgorithmSpecMlDsaShake256")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "ML-DSA", 2, awsT, "KeySpecMlDsa44")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "ML-DSA", 3, awsT, "KeySpecMlDsa65")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "ML-DSA", 5, awsT, "KeySpecMlDsa87")
+	kmsAlg("PQ-KMS-PQ", safe, info, finding.KEM, "ML-KEM", 1, awsT, "KeySpecMlKem512", "DataKeyPairSpecMlKem512")
+	kmsAlg("PQ-KMS-PQ", safe, info, finding.KEM, "ML-KEM", 3, awsT, "KeySpecMlKem768", "DataKeyPairSpecMlKem768")
+	kmsAlg("PQ-KMS-PQ", safe, info, finding.KEM, "ML-KEM", 5, awsT, "KeySpecMlKem1024", "DataKeyPairSpecMlKem1024")
+
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "RSA", 0, gcpPB, "CryptoKeyVersion_RSA_SIGN_PSS_2048_SHA256", "CryptoKeyVersion_RSA_SIGN_PSS_3072_SHA256",
+		"CryptoKeyVersion_RSA_SIGN_PSS_4096_SHA256", "CryptoKeyVersion_RSA_SIGN_PSS_4096_SHA512", "CryptoKeyVersion_RSA_SIGN_PKCS1_2048_SHA256",
+		"CryptoKeyVersion_RSA_SIGN_PKCS1_3072_SHA256", "CryptoKeyVersion_RSA_SIGN_PKCS1_4096_SHA256", "CryptoKeyVersion_RSA_SIGN_PKCS1_4096_SHA512",
+		"CryptoKeyVersion_RSA_SIGN_RAW_PKCS1_2048", "CryptoKeyVersion_RSA_SIGN_RAW_PKCS1_3072", "CryptoKeyVersion_RSA_SIGN_RAW_PKCS1_4096")
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "ECDSA", 0, gcpPB, "CryptoKeyVersion_EC_SIGN_P256_SHA256", "CryptoKeyVersion_EC_SIGN_P384_SHA384",
+		"CryptoKeyVersion_EC_SIGN_SECP256K1_SHA256")
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "EdDSA", 0, gcpPB, "CryptoKeyVersion_EC_SIGN_ED25519")
+	kmsAlg("PQ-KMS-ALG", qv, high, pke, "RSA", 0, gcpPB, "CryptoKeyVersion_RSA_DECRYPT_OAEP_2048_SHA256", "CryptoKeyVersion_RSA_DECRYPT_OAEP_3072_SHA256",
+		"CryptoKeyVersion_RSA_DECRYPT_OAEP_4096_SHA256", "CryptoKeyVersion_RSA_DECRYPT_OAEP_4096_SHA512", "CryptoKeyVersion_RSA_DECRYPT_OAEP_2048_SHA1",
+		"CryptoKeyVersion_RSA_DECRYPT_OAEP_3072_SHA1", "CryptoKeyVersion_RSA_DECRYPT_OAEP_4096_SHA1")
+	kmsAlg("PQ-KMS-PQ", safe, info, finding.KEM, "ML-KEM", 3, gcpPB, "CryptoKeyVersion_ML_KEM_768")
+	kmsAlg("PQ-KMS-PQ", safe, info, finding.KEM, "ML-KEM", 5, gcpPB, "CryptoKeyVersion_ML_KEM_1024")
+	kmsAlg("PQ-KMS-PQ", hybrid, info, finding.KEM, "X-Wing", 3, gcpPB, "CryptoKeyVersion_KEM_XWING")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "ML-DSA", 2, gcpPB, "CryptoKeyVersion_PQ_SIGN_ML_DSA_44", "CryptoKeyVersion_PQ_SIGN_ML_DSA_44_EXTERNAL_MU")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "ML-DSA", 3, gcpPB, "CryptoKeyVersion_PQ_SIGN_ML_DSA_65", "CryptoKeyVersion_PQ_SIGN_ML_DSA_65_EXTERNAL_MU")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "ML-DSA", 5, gcpPB, "CryptoKeyVersion_PQ_SIGN_ML_DSA_87", "CryptoKeyVersion_PQ_SIGN_ML_DSA_87_EXTERNAL_MU")
+	kmsAlg("PQ-KMS-PQ", safe, info, sig, "SLH-DSA", 1, gcpPB, "CryptoKeyVersion_PQ_SIGN_SLH_DSA_SHA2_128S", "CryptoKeyVersion_PQ_SIGN_HASH_SLH_DSA_SHA2_128S_SHA256")
+
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "RSA", 0, azKeys, "SignatureAlgorithmPS256", "SignatureAlgorithmPS384", "SignatureAlgorithmPS512",
+		"SignatureAlgorithmRS256", "SignatureAlgorithmRS384", "SignatureAlgorithmRS512")
+	kmsAlg("PQ-KMS-ALG", qv, med, sig, "ECDSA", 0, azKeys, "SignatureAlgorithmES256", "SignatureAlgorithmES256K", "SignatureAlgorithmES384",
+		"SignatureAlgorithmES512")
+	kmsAlg("PQ-KMS-ALG", qv, high, pke, "RSA", 0, azKeys, "EncryptionAlgorithmRSA15", "EncryptionAlgorithmRSAOAEP", "EncryptionAlgorithmRSAOAEP256")
+	kmsAlg("PQ-KMS-ALG", qv, med, anyP, "RSA", 0, azKeys, "KeyTypeRSA", "KeyTypeRSAHSM")
+	kmsAlg("PQ-KMS-ALG", qv, med, anyP, "ECC", 0, azKeys, "KeyTypeEC", "KeyTypeECHSM")
+
 	// ---- Weak classical primitives (NIST IR 8547 §4.1.3) ---------------------------------
 	hash := Rule{ID: "PQ-WEAK-HASH", Primitive: finding.Hash, Functions: fns(finding.Digest),
 		Risk: weak, Severity: finding.Medium, NIST: tWeak, Fix: fixHash}
@@ -504,15 +684,25 @@ func init() {
 	}
 }
 
-var majorVersion = regexp.MustCompile(`/v([2-9]|[1-9][0-9]+)$`)
+var (
+	majorVersion = regexp.MustCompile(`/v(?:[2-9]|[1-9][0-9]+)(/|$)`)
+	gopkgVersion = regexp.MustCompile(`\.v[0-9]+(/|$)`)
+)
 
-// NormalizePath drops a module major-version suffix from a third-party import path.
+// NormalizePath drops module major versions from a third-party import path,
+// wherever the module root is: github.com/go-jose/go-jose/v4 becomes
+// github.com/go-jose/go-jose, github.com/lestrrat-go/jwx/v2/jwa becomes
+// github.com/lestrrat-go/jwx/jwa, and gopkg.in/square/go-jose.v2 becomes
+// gopkg.in/square/go-jose.
 func NormalizePath(path string) string {
 	first, _, _ := strings.Cut(path, "/")
 	if !strings.Contains(first, ".") { // standard library
 		return path
 	}
-	return majorVersion.ReplaceAllString(path, "")
+	if first == "gopkg.in" {
+		path = gopkgVersion.ReplaceAllString(path, "$1")
+	}
+	return majorVersion.ReplaceAllString(path, "$1")
 }
 
 // Lookup finds the rule for a normalized symbol key declared in pkgPath.

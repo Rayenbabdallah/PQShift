@@ -22,6 +22,7 @@ import (
 	"github.com/pqshift/pqshift/internal/finding"
 	"github.com/pqshift/pqshift/internal/load"
 	"github.com/pqshift/pqshift/internal/rules"
+	"github.com/pqshift/pqshift/internal/suppress"
 )
 
 // Options configures package loading for a scan.
@@ -32,6 +33,7 @@ type Result struct {
 	Root       string            // absolute directory the scan ran in
 	Module     string            // main module path, if any
 	Findings   []finding.Finding // merged and sorted, most severe first
+	Suppressed []finding.Finding // findings silenced by //pqshift:ignore, with their justification
 	Packages   int
 	Files      int
 	LoadErrors []string // package load / type-check problems; the scan continues past them
@@ -73,19 +75,47 @@ func Analyze(p *load.Program) *Result {
 				mi = &moduleInfo{path: m.Path, gomod: m.GoMod}
 				mods[m.GoMod] = mi
 			}
-			mi.hasMain = mi.hasMain || pkg.Name == "main"
+			if pkg.Name == "main" {
+				mi.hasMain = true
+				if !slices.Contains(mi.mains, pkg.PkgPath) {
+					mi.mains = append(mi.mains, pkg.PkgPath)
+				}
+			}
 			mi.usesTLS = mi.usesTLS || importsTLS(pkg)
 		}
 	}
 	for _, mi := range sortedModules(mods) {
-		if err := checkModule(c, mi); err != nil {
+		// Whether a binary of the module uses TLS decides how much its go
+		// directive matters; on error, assume it does.
+		mainTLS := func() bool {
+			ok, err := p.Reaches(context.Background(), mi.mains, map[string]bool{"crypto/tls": true})
+			return ok || err != nil
+		}
+		if err := checkModule(c, mi, mainTLS); err != nil {
 			res.LoadErrors = append(res.LoadErrors, err.Error())
 		}
 	}
 
 	res.Files = len(files)
-	res.Findings = c.results()
+	sup := suppress.NewCache()
+	for _, f := range c.results() {
+		if ok, why := sup.Match(absPath(p.Root, f.Pos.File), f.Pos.Line, f.RuleID); ok {
+			f.Justification = why
+			res.Suppressed = append(res.Suppressed, f)
+			continue
+		}
+		res.Findings = append(res.Findings, f)
+	}
 	return res
+}
+
+// absPath turns a position's file (relative to root, or absolute) into a path.
+func absPath(root, file string) string {
+	f := filepath.FromSlash(file)
+	if filepath.IsAbs(f) {
+		return f
+	}
+	return filepath.Join(root, f)
 }
 
 // analyzer scans one package.
@@ -99,6 +129,7 @@ type analyzer struct {
 type funcSpan struct {
 	pos, end token.Pos
 	name     string
+	keyID    bool // sets an x509.Certificate SubjectKeyId or AuthorityKeyId
 }
 
 func newAnalyzer(c *collector, pkg *packages.Package) *analyzer {
@@ -106,11 +137,19 @@ func newAnalyzer(c *collector, pkg *packages.Package) *analyzer {
 	for _, f := range pkg.Syntax {
 		for _, d := range f.Decls {
 			if fd, ok := d.(*ast.FuncDecl); ok {
-				a.funcs = append(a.funcs, funcSpan{fd.Pos(), fd.End(), funcName(fd)})
+				a.funcs = append(a.funcs, funcSpan{pos: fd.Pos(), end: fd.End(), name: funcName(fd)})
 			}
 		}
 	}
 	sort.Slice(a.funcs, func(i, j int) bool { return a.funcs[i].pos < a.funcs[j].pos })
+	for id, obj := range a.info.Uses {
+		if v, ok := obj.(*types.Var); ok && v.IsField() && v.Pkg() != nil && v.Pkg().Path() == "crypto/x509" &&
+			(v.Name() == "SubjectKeyId" || v.Name() == "AuthorityKeyId") {
+			if fs := a.span(id.Pos()); fs != nil {
+				fs.keyID = true
+			}
+		}
+	}
 	return a
 }
 
@@ -121,10 +160,18 @@ func funcName(fd *ast.FuncDecl) string {
 	return "(" + types.ExprString(fd.Recv.List[0].Type) + ")." + fd.Name.Name
 }
 
-func (a *analyzer) enclosing(pos token.Pos) string {
+// span returns the top-level function declaration containing pos, or nil.
+func (a *analyzer) span(pos token.Pos) *funcSpan {
 	i := sort.Search(len(a.funcs), func(i int) bool { return a.funcs[i].end > pos })
 	if i < len(a.funcs) && a.funcs[i].pos <= pos {
-		return a.funcs[i].name
+		return &a.funcs[i]
+	}
+	return nil
+}
+
+func (a *analyzer) enclosing(pos token.Pos) string {
+	if fs := a.span(pos); fs != nil {
+		return fs.name
 	}
 	return ""
 }
@@ -141,6 +188,14 @@ func (a *analyzer) emit(r *rules.Rule, pos token.Pos, kind finding.Kind, symbol,
 	f.Func = a.enclosing(pos)
 	if message != "" {
 		f.Message = message
+	}
+	// SHA-1 over a public key is the RFC 5280 §4.2.1.2 key identifier method:
+	// an identifier, not a security function. Keep it in the inventory.
+	if r.ID == "PQ-WEAK-HASH" && strings.HasPrefix(symbol, "crypto/sha1.") && f.Severity > finding.Low {
+		if fs := a.span(pos); fs != nil && fs.keyID {
+			f.Severity = finding.Low
+			f.Message += " Here it derives a certificate key identifier (RFC 5280 §4.2.1.2), not a security function."
+		}
 	}
 	a.c.add(f)
 }
@@ -167,11 +222,18 @@ func symbolKey(obj types.Object) (string, finding.Kind) {
 	if key == "" {
 		return "", ""
 	}
-	switch obj.(type) {
+	switch obj := obj.(type) {
 	case *types.Func:
 		return key, finding.Call
 	case *types.TypeName:
 		return key, finding.TypeRef
+	case *types.Const:
+		// A size constant such as curve25519.PointSize or mlkem.CiphertextSize768
+		// sizes a buffer; it is inventory, like a type. Constants that select an
+		// algorithm or setting (crypto.SHA1, tls.VersionTLS12) stay values.
+		if b, ok := obj.Type().(*types.Basic); ok && b.Info()&types.IsInteger != 0 && strings.Contains(obj.Name(), "Size") {
+			return key, finding.TypeRef
+		}
 	}
 	return key, finding.Value
 }
@@ -195,10 +257,11 @@ func fromRule(r *rules.Rule, pos finding.Position, kind finding.Kind, symbol str
 	if symbol != "" {
 		f.Symbols = []string{symbol}
 	}
-	// A type in a signature or struct field is inventory, not an operation.
+	// A type in a signature or struct field, or a size constant, is inventory,
+	// not an operation.
 	if kind == finding.TypeRef && f.Severity > finding.Low {
 		f.Severity = finding.Low
-		f.Message += " (type reference)"
+		f.Message += " (type or size reference)"
 	}
 	return f
 }

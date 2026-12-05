@@ -28,3 +28,9 @@ func AESGCM(key []byte) (cipher.AEAD, error) {
 	}
 	return cipher.NewGCM(block)
 }
+
+// ETag hashes content for HTTP caching; the directive records why MD5 is fine here.
+func ETag(b []byte) [16]byte {
+	//pqshift:ignore PQ-WEAK-HASH -- HTTP cache key, not a security boundary
+	return md5.Sum(b)
+}

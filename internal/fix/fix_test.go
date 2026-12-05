@@ -143,7 +143,12 @@ func TestFixtureSafeOnly(t *testing.T) {
 func TestEdgeCases(t *testing.T) {
 	dir := copyModule(t, "fixmod")
 	res := fixDir(t, dir, "all")
-	if len(res.Changes) != 8 || len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0].Reason, "P-521") {
+	reasons := map[string]string{}
+	for _, s := range res.Skipped {
+		reasons[s.RuleID] = s.Reason
+	}
+	if len(res.Changes) != 8 || len(res.Skipped) != 2 || !strings.Contains(reasons["PQ-HPKE-DHKEM"], "P-521") ||
+		!strings.Contains(reasons["PQ-TLS-RSA-KEX"], "lookup table") {
 		t.Errorf("changes %d skipped %+v", len(res.Changes), res.Skipped)
 	}
 	src := read(t, dir, "edge/edge.go")
@@ -166,7 +171,10 @@ func TestEdgeCases(t *testing.T) {
 		t.Error("p521.go was rewritten")
 	}
 	after := rescan(t, dir)
-	gone(t, after, "PQ-TLS-CURVES", "PQ-TLS-MAXVERSION", "PQ-TLS-RSA-KEX")
+	gone(t, after, "PQ-TLS-CURVES", "PQ-TLS-MAXVERSION")
+	if rk := after["PQ-TLS-RSA-KEX"]; len(rk) != 1 || rk[0].Line != 42 {
+		t.Errorf("PQ-TLS-RSA-KEX after = %v, want only the lookup table", rk)
+	}
 	if hp := after["PQ-HPKE-DHKEM"]; len(hp) != 1 || hp[0].File != "edge/p521.go" {
 		t.Errorf("PQ-HPKE-DHKEM after = %v, want only p521.go", hp)
 	}
@@ -236,5 +244,56 @@ func TestParseClasses(t *testing.T) {
 	}
 	if _, err := ParseClasses("yolo"); err == nil {
 		t.Error("accepted an unknown class")
+	}
+}
+
+// A package that does not type-check is skipped; the rest of the module is fixed.
+func TestBrokenPackage(t *testing.T) {
+	dir := copyModule(t, "fixbroken")
+	p, err := load.Load(context.Background(), load.Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Errors) == 0 {
+		t.Fatal("bad/bad.go should not type-check")
+	}
+	res, err := Run(p, scan.Analyze(p).Findings, Options{Classes: map[Class]bool{Safe: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Changes) != 1 || res.Changes[0].Pos.File != "good/good.go" {
+		t.Errorf("changes = %+v", res.Changes)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].Pos.File != "bad/bad.go" || !strings.Contains(res.Skipped[0].Reason, "type-check") {
+		t.Errorf("skipped = %+v", res.Skipped)
+	}
+}
+
+// fix never edits files outside the directory it runs in, even when the
+// package patterns reach them.
+func TestOutsideRoot(t *testing.T) {
+	dir := copyModule(t, "fixgodebug")
+	sub := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "sub.go"), []byte("package sub\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := load.Load(context.Background(), load.Options{Dir: sub, Patterns: []string{"../..."}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(p, scan.Analyze(p).Findings, Options{Classes: map[Class]bool{Safe: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Changes) != 0 || len(res.Files) != 0 || len(res.Skipped) == 0 {
+		t.Fatalf("changes %+v files %d skipped %+v", res.Changes, len(res.Files), res.Skipped)
+	}
+	for _, s := range res.Skipped {
+		if !strings.Contains(s.Reason, "outside the directory") {
+			t.Errorf("skipped %s: %s", s.Pos, s.Reason)
+		}
 	}
 }

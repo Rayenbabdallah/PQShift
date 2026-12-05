@@ -736,7 +736,7 @@ func (e *engine) report(kind sinkKind, limit int64, exactLimit bool, instr ssa.I
 	} else {
 		breaks = t.size > lim
 	}
-	if !breaks {
+	if !breaks || !classicalPasses(t, lim, exactLimit) {
 		return
 	}
 	key := impactKey{pos, kind, t.src}
@@ -767,6 +767,27 @@ func (e *engine) report(kind sinkKind, limit int64, exactLimit bool, instr ssa.I
 		Path:       e.path(from),
 		Fix:        info.fix,
 	}
+}
+
+// classicalPasses reports whether some classical size of the asset satisfies
+// the sink's limit. When none does, the classical program would already fail
+// at the sink, so the flow is infeasible (typically a field-insensitive merge,
+// such as a generic Body []byte shared by several algorithms) or a bug that
+// predates the migration; either way it is not a post-quantum impact.
+func classicalPasses(t *taint, lim int, exactLimit bool) bool {
+	if len(t.classical) == 0 {
+		return true
+	}
+	for _, c := range t.classical {
+		if exactLimit && t.exact {
+			if c == lim {
+				return true
+			}
+		} else if c <= lim {
+			return true
+		}
+	}
+	return false
 }
 
 // path reconstructs the source positions a fact passed through.

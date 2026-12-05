@@ -25,6 +25,7 @@ import (
 	"go/token"
 	"go/types"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -153,28 +154,48 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 			}
 			continue
 		}
+		if outside(f.Pos.File) {
+			fx.skip(f, "the file is outside the directory being fixed; run fix in its own module")
+			continue
+		}
 		k := key{f.Pos.File, f.Pos.Line}
 		fx.want[k] = append(fx.want[k], f)
 	}
 
+	// Files of packages that do not type-check are not rewritten: the type
+	// information a rewrite relies on may be wrong there.
+	broken, brokenRel := map[string]bool{}, map[string]bool{}
+	for _, pkg := range p.Packages {
+		if len(pkg.Errors) > 0 || pkg.IllTyped || pkg.TypesInfo == nil {
+			for _, name := range pkg.CompiledGoFiles {
+				broken[name] = true
+				brokenRel[p.Rel(name)] = true
+			}
+		}
+	}
 	seen := map[string]bool{}
 	for _, pkg := range p.Packages {
 		for i, file := range pkg.Syntax {
 			name := pkg.CompiledGoFiles[i]
-			if seen[name] || pkg.TypesInfo == nil {
+			if seen[name] || broken[name] {
 				continue
 			}
 			seen[name] = true
 			fx.visitFile(pkg, file, name)
 		}
 	}
+
 	fx.finishModules()
 
 	// Findings we could not locate or rewrite.
 	for _, fs := range fx.want {
 		for _, f := range fs {
 			if !fx.done[f] {
-				fx.skip(f, "no rewritable expression at this position")
+				if brokenRel[f.Pos.File] {
+					fx.skip(f, "the package does not type-check; fix its build errors first")
+				} else {
+					fx.skip(f, unlocated(f.RuleID))
+				}
 			}
 		}
 	}
@@ -185,6 +206,23 @@ func Run(p *load.Program, findings []finding.Finding, opts Options) (*Result, er
 	sort.Slice(fx.res.Skipped, func(i, j int) bool { return lessPos(fx.res.Skipped[i].Pos, fx.res.Skipped[j].Pos) })
 	sort.Slice(fx.res.Files, func(i, j int) bool { return fx.res.Files[i].Path < fx.res.Files[j].Path })
 	return fx.res, nil
+}
+
+// outside reports whether a position's file (relative to the program root, as
+// load.Program.Rel gives it) lies outside the root.
+func outside(rel string) bool {
+	return rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(filepath.FromSlash(rel))
+}
+
+// unlocated explains a finding fix found no rewritable expression for.
+func unlocated(rule string) string {
+	switch rule {
+	case "PQ-TLS-RSA-KEX":
+		return "the suite is not in a tls.Config CipherSuites list (a lookup table, or a list built elsewhere and copied in); remove it by hand if nothing should select it"
+	case "PQ-TLS-CURVES", "PQ-TLS-MAXVERSION":
+		return "the value is not set in a tls.Config literal or field assignment; change it where it is built"
+	}
+	return "no rewritable expression at this position"
 }
 
 // claim returns the unhandled finding of rule at pos, if any.
@@ -317,6 +355,9 @@ func (fx *fixer) apply() error {
 	}
 	sort.Strings(paths)
 	for _, abs := range paths {
+		if outside(fx.p.Rel(abs)) {
+			return fmt.Errorf("refusing to rewrite %s: outside %s", abs, fx.p.Root)
+		}
 		fe := fx.files[abs]
 		old, err := fx.source(abs)
 		if err != nil {

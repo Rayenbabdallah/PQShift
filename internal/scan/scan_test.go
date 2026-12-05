@@ -114,8 +114,8 @@ func TestFixture(t *testing.T) {
 	if res.Module != "example.com/fixture" {
 		t.Errorf("Module = %q, want example.com/fixture", res.Module)
 	}
-	if res.Packages != 7 {
-		t.Errorf("Packages = %d, want 7", res.Packages)
+	if res.Packages != 8 {
+		t.Errorf("Packages = %d, want 8", res.Packages)
 	}
 
 	find := func(file string, line int, rule string) *finding.Finding {
@@ -144,13 +144,25 @@ func TestFixture(t *testing.T) {
 		t.Errorf("type reference = severity %v, kind %v", f.Severity, f.Kind)
 	}
 
+	// So is a size constant; an algorithm selector such as crypto.SHA1 is not.
+	if f := find("sign/sign.go", 64, "PQ-EDDSA"); f.Severity != finding.Low || f.Kind != finding.TypeRef {
+		t.Errorf("size constant = severity %v, kind %v", f.Severity, f.Kind)
+	}
+	if f := find("sign/sign.go", 29, "PQ-WEAK-HASH"); f.Severity != finding.Medium || f.Kind != finding.Value {
+		t.Errorf("crypto.SHA1 = severity %v, kind %v", f.Severity, f.Kind)
+	}
+	// SHA-1 deriving a certificate key identifier is inventory.
+	if f := find("sign/sign.go", 69, "PQ-WEAK-HASH"); f.Severity != finding.Low {
+		t.Errorf("SHA-1 key identifier = severity %v", f.Severity)
+	}
+
 	// Parameter sets and NIST levels for post-quantum assets.
-	if f := find("sign/sign.go", 48, "PQ-MLDSA"); f.Variant != "ML-DSA-65" || f.QuantumLevel == nil || *f.QuantumLevel != 3 {
+	if f := find("sign/sign.go", 49, "PQ-MLDSA"); f.Variant != "ML-DSA-65" || f.QuantumLevel == nil || *f.QuantumLevel != 3 {
 		t.Errorf("ML-DSA finding = variant %q, level %v", f.Variant, f.QuantumLevel)
 	}
 
 	// NIST IR 8547 timeline on quantum-vulnerable findings.
-	sig := find("sign/sign.go", 23, "PQ-RSA-SIGN")
+	sig := find("sign/sign.go", 24, "PQ-RSA-SIGN")
 	if sig.NIST == nil || sig.NIST.DeprecatedAfter != 2030 || sig.NIST.DisallowedAfter != 2035 || sig.NIST.FederalDeadline != "2031-12-31" {
 		t.Errorf("RSA signature NIST = %+v", sig.NIST)
 	}
@@ -189,4 +201,39 @@ func TestOldGoDirective(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestSuppressed: a //pqshift:ignore line moves the finding to Suppressed.
+func TestSuppressed(t *testing.T) {
+	res := scanFixture(t, "../../testdata/fixture")
+	if len(res.Suppressed) != 1 {
+		t.Fatalf("Suppressed = %+v, want one finding", res.Suppressed)
+	}
+	s := res.Suppressed[0]
+	if s.RuleID != "PQ-WEAK-HASH" || s.Pos.File != "legacy/legacy.go" || s.Pos.Line != 35 ||
+		s.Justification != "HTTP cache key, not a security boundary" {
+		t.Errorf("suppressed = %+v", s)
+	}
+}
+
+// A binary that does not use TLS makes an old go directive matter less.
+func TestOldLibrary(t *testing.T) {
+	res, err := Run(context.Background(), Options{Dir: "../../testdata/oldlib"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []finding.Finding
+	for _, f := range res.Findings {
+		if f.RuleID == "PQ-GO-TLSMLKEM" {
+			got = append(got, f)
+		}
+	}
+	if len(got) != 1 || got[0].Severity != finding.Medium || !strings.Contains(got[0].Message, "No main package") {
+		t.Errorf("PQ-GO-TLSMLKEM = %+v", got)
+	}
+}
+
+// Third-party JOSE libraries, crypto.Signer and cloud KMS clients (stubbed).
+func TestLibraries(t *testing.T) {
+	checkWants(t, scanFixture(t, "../../testdata/libs"))
 }

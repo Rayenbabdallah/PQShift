@@ -55,3 +55,9 @@ func Frame16(priv ed25519.PrivateKey, msg []byte) []byte {
 	out[1] = byte(len(sig))
 	return append(out, sig...)
 }
+
+// Fixed64 keeps a v1 wire format on purpose; the directive silences the impact.
+func Fixed64(priv ed25519.PrivateKey, msg []byte) [64]byte {
+	sig := ed25519.Sign(priv, msg)
+	return [64]byte(sig) //pqshift:ignore PQ-IMPACT-ARRAY -- v1 protocol, replaced by v2
+}

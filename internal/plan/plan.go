@@ -452,6 +452,17 @@ func (it *Item) finish(p Points, t impact.Targets) {
 	})
 	sort.SliceStable(it.Sites, func(i, j int) bool { return lessPos(it.Sites[i].Pos, it.Sites[j].Pos) })
 	algs := joinAnd(niceList(it.titleAlgs))
+	// DNSSEC has no post-quantum algorithm to switch to yet, so its work is
+	// preparation (rollover readiness), not replacement with the signature target.
+	dnssec, onlyDNSSEC := false, len(it.Sites) > 0
+	for _, s := range it.Sites {
+		if strings.HasPrefix(s.RuleID, "PQ-DNSSEC-") {
+			dnssec = true
+		} else if s.Kind != finding.TypeRef {
+			onlyDNSSEC = false
+		}
+	}
+	onlyDNSSEC = onlyDNSSEC && dnssec
 	switch it.stream {
 	case sGo:
 		it.Title = "Turn Go's hybrid post-quantum TLS default back on"
@@ -461,6 +472,9 @@ func (it *Item) finish(p Points, t impact.Targets) {
 		it.Title = fmt.Sprintf("Replace %s key establishment with %s", algs, t.KEM.Name)
 	case sSig:
 		it.Title = fmt.Sprintf("Replace %s signatures with %s", algs, t.Sig.Name)
+		if onlyDNSSEC {
+			it.Title = "Prepare DNSSEC signing for a post-quantum algorithm"
+		}
 	case sKeys:
 		it.Title = fmt.Sprintf("Find out what the %s keys are used for", algs)
 	case sWeak:
@@ -547,7 +561,12 @@ func (it *Item) finish(p Points, t impact.Targets) {
 	case sKE:
 		note(fmt.Sprintf("Prefer a hybrid (X25519 + %s) so security never drops below today's while %s matures.", t.KEM.Name, t.KEM.Name))
 	case sSig:
-		note(fmt.Sprintf("Roll out verifiers first: accept %s alongside the current algorithm, then switch signers.", t.Sig.Name))
+		if !onlyDNSSEC {
+			note(fmt.Sprintf("Roll out verifiers first: accept %s alongside the current algorithm, then switch signers.", t.Sig.Name))
+		}
+		if dnssec {
+			note("DNSSEC: validators must support an algorithm before zones sign with it, so ship validation support first and roll the zone's algorithm after.")
+		}
 		if cert > 0 {
 			note("Certificates: confirm ML-DSA (or composite) support with your CA and with every relying party.")
 		}
