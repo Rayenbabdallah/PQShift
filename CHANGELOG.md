@@ -4,7 +4,7 @@ pqshift follows [semantic versioning](https://semver.org). Before 1.0, minor ver
 IDs, JSON fields and CLI flags; each such change is listed here. SARIF fingerprints and
 `//pqshift:ignore` directives stay compatible.
 
-## v0.1.0 (unreleased)
+## v0.1.0 (2026-12-05)
 
 First release.
 
