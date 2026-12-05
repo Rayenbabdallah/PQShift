@@ -98,8 +98,8 @@ func compare(t *testing.T, got, want map[string][]string) {
 func TestFixture(t *testing.T) {
 	p, res := analyze(t, "../../testdata/impact", DefaultTargets())
 	compare(t, byLine(res), readSinks(t, p.Root))
-	if res.Sources != 14 {
-		t.Errorf("Sources = %d, want 14", res.Sources)
+	if res.Sources != 15 {
+		t.Errorf("Sources = %d, want 15", res.Sources)
 	}
 }
 

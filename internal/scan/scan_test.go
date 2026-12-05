@@ -144,13 +144,25 @@ func TestFixture(t *testing.T) {
 		t.Errorf("type reference = severity %v, kind %v", f.Severity, f.Kind)
 	}
 
+	// So is a size constant; an algorithm selector such as crypto.SHA1 is not.
+	if f := find("sign/sign.go", 64, "PQ-EDDSA"); f.Severity != finding.Low || f.Kind != finding.TypeRef {
+		t.Errorf("size constant = severity %v, kind %v", f.Severity, f.Kind)
+	}
+	if f := find("sign/sign.go", 29, "PQ-WEAK-HASH"); f.Severity != finding.Medium || f.Kind != finding.Value {
+		t.Errorf("crypto.SHA1 = severity %v, kind %v", f.Severity, f.Kind)
+	}
+	// SHA-1 deriving a certificate key identifier is inventory.
+	if f := find("sign/sign.go", 69, "PQ-WEAK-HASH"); f.Severity != finding.Low {
+		t.Errorf("SHA-1 key identifier = severity %v", f.Severity)
+	}
+
 	// Parameter sets and NIST levels for post-quantum assets.
-	if f := find("sign/sign.go", 48, "PQ-MLDSA"); f.Variant != "ML-DSA-65" || f.QuantumLevel == nil || *f.QuantumLevel != 3 {
+	if f := find("sign/sign.go", 49, "PQ-MLDSA"); f.Variant != "ML-DSA-65" || f.QuantumLevel == nil || *f.QuantumLevel != 3 {
 		t.Errorf("ML-DSA finding = variant %q, level %v", f.Variant, f.QuantumLevel)
 	}
 
 	// NIST IR 8547 timeline on quantum-vulnerable findings.
-	sig := find("sign/sign.go", 23, "PQ-RSA-SIGN")
+	sig := find("sign/sign.go", 24, "PQ-RSA-SIGN")
 	if sig.NIST == nil || sig.NIST.DeprecatedAfter != 2030 || sig.NIST.DisallowedAfter != 2035 || sig.NIST.FederalDeadline != "2031-12-31" {
 		t.Errorf("RSA signature NIST = %+v", sig.NIST)
 	}

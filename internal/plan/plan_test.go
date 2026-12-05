@@ -67,10 +67,10 @@ func TestScanFixture(t *testing.T) {
 		{"1.1", "transport", EffortS, 4, 0, "crypto/tls"},
 		{"2.1", "kex", EffortM, 4, 0, "ECDH and HPKE key establishment with ML-KEM-768"},
 		{"3.1", "token", EffortS, 2, 0, "RSA signatures"},
-		{"3.2", "sign", EffortL, 10, 0, "ECDSA, EdDSA, RSA and X.509 signatures with ML-DSA-65"},
+		{"3.2", "sign", EffortL, 11, 0, "ECDSA, EdDSA, RSA and X.509 signatures with ML-DSA-65"},
 		{"4.1", "storage", EffortS, 1, 0, "RSA keys"},
-		{"5.1", "sign", EffortS, 1, 0, "SHA-1"},
-		{"5.2", "legacy", EffortS, 2, 0, "DES/3DES, MD5, SHA-1 and SHA-224"},
+		{"5.1", "legacy", EffortS, 2, 0, "DES/3DES, MD5, SHA-1 and SHA-224"},
+		{"5.2", "sign", EffortS, 2, 0, "SHA-1"},
 	})
 	tls := pl.Items[0]
 	if !tls.Mechanical || tls.Deadline != "2030-12-31" || len(tls.DependsOn) != 0 {
@@ -97,15 +97,16 @@ func TestScanFixture(t *testing.T) {
 func TestImpactFixture(t *testing.T) {
 	pl := build(t, "../../testdata/impact")
 	check(t, pl, []want{
-		{"2.1", "safe", EffortS, 2, 0, "ECDH"},
-		{"2.2", "kex", EffortXL, 6, 5, "ECDH and RSA key establishment"},
+		{"2.1", "envelope", EffortS, 2, 0, "RSA key establishment"},
+		{"2.2", "safe", EffortS, 2, 0, "ECDH"},
+		{"2.3", "kex", EffortXL, 6, 5, "ECDH and RSA key establishment"},
 		{"3.1", "safe", EffortM, 6, 0, "EdDSA"},
 		{"3.2", "auth", EffortXL, 17, 10, "EdDSA"},
 	})
 	if len(pl.Orphans) != 0 {
 		t.Errorf("unattached impacts: %+v", pl.Orphans)
 	}
-	kex := pl.Items[1]
+	kex := pl.Items[2]
 	if !slices.Equal(kex.Touches, []string{"store/models.go"}) {
 		t.Errorf("kex touches %v", kex.Touches)
 	}
@@ -113,7 +114,7 @@ func TestImpactFixture(t *testing.T) {
 		t.Error("kex is not mechanical")
 	}
 	classes := map[string]int{}
-	for _, s := range pl.Items[3].Sinks {
+	for _, s := range pl.Items[4].Sinks {
 		classes[s.Class]++
 	}
 	if classes["local"] != 6 || classes["transport"] != 2 || classes["wire"] != 1 || classes["storage"] != 1 {

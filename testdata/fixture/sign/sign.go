@@ -9,6 +9,7 @@ import (
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/x509"
 )
@@ -56,4 +57,15 @@ func MLDSA() error {
 // SelfSigned issues a certificate signed by an ECDSA key.
 func SelfSigned(key *ecdsa.PrivateKey, tmpl *x509.Certificate) ([]byte, error) { // want PQ-ECDSA
 	return x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key) // want PQ-X509-SIGN
+}
+
+// SigBuf sizes a buffer; a size constant is inventory, like a type.
+func SigBuf() []byte {
+	return make([]byte, ed25519.SignatureSize) // want PQ-EDDSA
+}
+
+// CA sets the subject key identifier the RFC 5280 way: SHA-1 as an identifier.
+func CA(spki []byte, tmpl *x509.Certificate) {
+	skid := sha1.Sum(spki) // want PQ-WEAK-HASH
+	tmpl.SubjectKeyId = skid[:]
 }
