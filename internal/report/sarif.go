@@ -9,15 +9,15 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/impact"
-	"github.com/pqshift/pqshift/internal/rules"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/impact"
+	"github.com/Rayenbabdallah/PQShift/internal/rules"
 )
 
 // SARIF 2.1.0 (OASIS), the subset GitHub code scanning and most CI dashboards read.
 
 // InformationURI is the project page reported in SARIF output.
-var InformationURI = "https://github.com/Rayenbabdallah/crypto"
+var InformationURI = "https://github.com/Rayenbabdallah/PQShift"
 
 type sarifLog struct {
 	Schema  string     `json:"$schema"`

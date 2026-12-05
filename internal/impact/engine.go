@@ -12,9 +12,9 @@ import (
 
 	"golang.org/x/tools/go/ssa"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/load"
-	"github.com/pqshift/pqshift/internal/rules"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/load"
+	"github.com/Rayenbabdallah/PQShift/internal/rules"
 )
 
 // taint describes a value derived from a crypto source.

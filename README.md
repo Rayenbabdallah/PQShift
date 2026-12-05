@@ -33,14 +33,15 @@ suppressions survive upgrades.
 
 ## Install
 
-Download a binary for Linux, macOS or Windows from the
-[releases page](https://github.com/Rayenbabdallah/crypto/releases) (`checksums.txt` lists the SHA-256
-of each archive), or build from source with Go 1.27 or later:
+With Go 1.27 or later:
 
 ```
-git clone https://github.com/Rayenbabdallah/crypto pqshift
-cd pqshift && go build -o pqshift ./cmd/pqshift
+go install github.com/Rayenbabdallah/PQShift/cmd/pqshift@latest
 ```
+
+Or download a binary for Linux, macOS or Windows from the
+[releases page](https://github.com/Rayenbabdallah/PQShift/releases); `checksums.txt` lists the SHA-256
+of each archive.
 
 ## Quickstart
 
@@ -296,7 +297,7 @@ steps:
   - uses: actions/setup-go@v5
     with:
       go-version: stable
-  - uses: Rayenbabdallah/crypto@v0.1.0
+  - uses: Rayenbabdallah/PQShift@v0.1.0
     with:
       fail-on: high        # optional: fail the job on high findings
 ```

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/impact"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/impact"
 )
 
 type sarifDoc struct {

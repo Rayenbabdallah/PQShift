@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/pqshift/pqshift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
 )
 
 // Report is the input shared by all renderers.

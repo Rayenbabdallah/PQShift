@@ -24,9 +24,9 @@ import (
 	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/ssa/ssautil"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/load"
-	"github.com/pqshift/pqshift/internal/suppress"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/load"
+	"github.com/Rayenbabdallah/PQShift/internal/suppress"
 )
 
 // Impact is one place where a quantum-vulnerable value meets a size assumption

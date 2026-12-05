@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/impact"
-	"github.com/pqshift/pqshift/internal/plan"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/impact"
+	"github.com/Rayenbabdallah/PQShift/internal/plan"
 )
 
 func samplePlan() *PlanReport {

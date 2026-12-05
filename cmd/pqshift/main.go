@@ -15,15 +15,15 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/fix"
-	"github.com/pqshift/pqshift/internal/impact"
-	"github.com/pqshift/pqshift/internal/load"
-	"github.com/pqshift/pqshift/internal/plan"
-	"github.com/pqshift/pqshift/internal/report"
-	"github.com/pqshift/pqshift/internal/rules"
-	"github.com/pqshift/pqshift/internal/scan"
-	"github.com/pqshift/pqshift/internal/verify"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/fix"
+	"github.com/Rayenbabdallah/PQShift/internal/impact"
+	"github.com/Rayenbabdallah/PQShift/internal/load"
+	"github.com/Rayenbabdallah/PQShift/internal/plan"
+	"github.com/Rayenbabdallah/PQShift/internal/report"
+	"github.com/Rayenbabdallah/PQShift/internal/rules"
+	"github.com/Rayenbabdallah/PQShift/internal/scan"
+	"github.com/Rayenbabdallah/PQShift/internal/verify"
 )
 
 // version is set at release time with -ldflags "-X main.version=v0.1.0".

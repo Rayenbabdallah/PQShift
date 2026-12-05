@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/pqshift/pqshift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
 )
 
 // CBOMOptions carries the non-deterministic parts of a CBOM, so callers (and

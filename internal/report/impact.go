@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pqshift/pqshift/internal/finding"
-	"github.com/pqshift/pqshift/internal/impact"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/impact"
 )
 
 // ImpactReport is the input for impact renderers.

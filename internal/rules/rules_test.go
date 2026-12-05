@@ -3,7 +3,7 @@ package rules
 import (
 	"testing"
 
-	"github.com/pqshift/pqshift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
 )
 
 func TestTableConsistency(t *testing.T) {

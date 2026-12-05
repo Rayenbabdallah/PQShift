@@ -19,7 +19,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/pqshift/pqshift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
 )
 
 // Rule maps one or more symbols to a cryptographic asset.

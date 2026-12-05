@@ -5,7 +5,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	"github.com/pqshift/pqshift/internal/finding"
+	"github.com/Rayenbabdallah/PQShift/internal/finding"
 )
 
 // modState collects what a module's go.mod needs.

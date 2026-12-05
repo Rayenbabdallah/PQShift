@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pqshift/pqshift/internal/verify"
+	"github.com/Rayenbabdallah/PQShift/internal/verify"
 )
 
 // VerifyText writes a verification report, one line per check.
