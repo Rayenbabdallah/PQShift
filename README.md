@@ -283,14 +283,25 @@ the same security category.
 Flags go before package patterns. The target module has to load (`go list` must work), because pqshift
 type-checks the code.
 
+## Evaluation
+
+pqshift was run on 16 open-source Go projects, including caddy, coredns, boulder, lego, smallstep,
+nats-server, syncthing, age and pion/dtls (1252 packages). Each command takes 0.4–4.3 s per project with
+a warm build cache. `impact` reports 6 size assumptions, all real. Four are in pion/dtls, whose DTLS 1.2
+ECDHE key exchange puts the key share behind a one-byte length, too small for an ML-KEM-768 share.
+Triage of the first pass led to fixes for one class of false impacts, three severity errors and a missed
+library (DNSSEC via miekg/dns). [docs/evaluation.md](docs/evaluation.md) has the per-project results, what
+was checked by hand, and the limits: recall is not measured, and effort points are not calibrated against
+real migrations.
+
 ## Development
 
 ```
 go test ./...
 ```
 
-`testdata/fixture`, `testdata/oldgo` and `testdata/impact` are small modules (`testdata/fixmod` and
-`testdata/fixgodebug` hold the edge cases for `fix`). Every expected finding is
+`testdata/fixture`, `testdata/oldgo`, `testdata/oldlib` and `testdata/impact` are small modules
+(`testdata/fixmod`, `testdata/fixgodebug` and `testdata/fixbroken` hold the edge cases for `fix`). Every expected finding is
 marked inline:
 
 ```go
