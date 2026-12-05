@@ -232,3 +232,8 @@ func TestOldLibrary(t *testing.T) {
 		t.Errorf("PQ-GO-TLSMLKEM = %+v", got)
 	}
 }
+
+// Third-party JOSE libraries, crypto.Signer and cloud KMS clients (stubbed).
+func TestLibraries(t *testing.T) {
+	checkWants(t, scanFixture(t, "../../testdata/libs"))
+}

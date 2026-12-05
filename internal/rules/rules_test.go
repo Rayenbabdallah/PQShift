@@ -33,13 +33,18 @@ func TestTableConsistency(t *testing.T) {
 
 func TestNormalizePath(t *testing.T) {
 	for in, want := range map[string]string{
-		"crypto/rsa":                     "crypto/rsa",
-		"github.com/golang-jwt/jwt/v5":   "github.com/golang-jwt/jwt",
-		"github.com/golang-jwt/jwt":      "github.com/golang-jwt/jwt",
-		"example.com/mod/v10":            "example.com/mod",
-		"example.com/mod/v1":             "example.com/mod/v1", // v1 is not a major-version suffix
-		"example.com/mod/v2/sub":         "example.com/mod/v2/sub",
-		"golang.org/x/crypto/curve25519": "golang.org/x/crypto/curve25519",
+		"crypto/rsa":                        "crypto/rsa",
+		"github.com/golang-jwt/jwt/v5":      "github.com/golang-jwt/jwt",
+		"github.com/golang-jwt/jwt":         "github.com/golang-jwt/jwt",
+		"example.com/mod/v10":               "example.com/mod",
+		"example.com/mod/v1":                "example.com/mod/v1",  // v1 is not a major-version suffix
+		"example.com/mod/v2/sub":            "example.com/mod/sub", // a module root inside the path
+		"github.com/lestrrat-go/jwx/v2/jwa": "github.com/lestrrat-go/jwx/jwa",
+		"github.com/go-jose/go-jose/v4/jwt": "github.com/go-jose/go-jose/jwt",
+		"gopkg.in/square/go-jose.v2":        "gopkg.in/square/go-jose",
+		"gopkg.in/square/go-jose.v2/jwt":    "gopkg.in/square/go-jose/jwt",
+		"example.com/go-jose.v2":            "example.com/go-jose.v2", // only gopkg.in uses .vN
+		"golang.org/x/crypto/curve25519":    "golang.org/x/crypto/curve25519",
 	} {
 		if got := NormalizePath(in); got != want {
 			t.Errorf("NormalizePath(%q) = %q, want %q", in, got, want)
